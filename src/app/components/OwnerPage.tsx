@@ -1,24 +1,30 @@
 import { useState, type FormEvent } from 'react';
-import { FlaskConical, ReceiptText } from 'lucide-react';
+import { ChevronLeft, ChevronRight, FlaskConical, ReceiptText } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Mode } from './Inventory';
 import { BarChart, money } from './BarChart';
 import { Expenses } from './Expenses';
-import { MonthCard, buttonClass, cardClass, dayTitle, monthTitle, monthsOf, pad } from './MonthCard';
+import { ArrowButton, MonthCard, buttonClass, cardClass, dayTitle, monthTitle, monthsOf, pad } from './MonthCard';
 import { TestModeDialog } from './TestMode';
 import { YearTable } from './YearTable';
 import { fetchHistory, type SalesHistory } from '../sheets';
 
 type Sums = { revenue: number; expense: number };
 
-// Named after the tabs of the Google Sheet.
-const measures = {
-  收入: (sums: Sums) => sums.revenue,
-  支出: (sums: Sums) => sums.expense,
-  利潤: (sums: Sums) => sums.revenue - sums.expense,
+type Measure = {
+  name: string;
+  of: (sums: Sums) => number;
+  /** Whether more is better. Spending is neither. */
+  moreIsBetter: boolean;
+  tint: string;
 };
 
-const tabs = ['收入', '支出', '利潤', '每日'] as const;
+// Named after the tabs of the Google Sheet.
+const measures: Measure[] = [
+  { name: '收入', of: sums => sums.revenue, moreIsBetter: true, tint: '5 150 105' },
+  { name: '支出', of: sums => sums.expense, moreIsBetter: false, tint: '120 113 108' },
+  { name: '利潤', of: sums => sums.revenue - sums.expense, moreIsBetter: true, tint: '5 150 105' },
+];
 
 /** Keeps helpers from opening the page by accident. It is not security: this code is public. */
 const OWNER_CODE = '261';
@@ -129,7 +135,6 @@ type HistoryProps = {
 };
 
 function History({ mode, history, onReload, onEnterTest }: HistoryProps) {
-  const [tab, setTab] = useState<(typeof tabs)[number]>('收入');
   const [showingExpenses, setShowingExpenses] = useState(false);
   const [askingTest, setAskingTest] = useState(false);
 
@@ -158,26 +163,10 @@ function History({ mode, history, onReload, onEnterTest }: HistoryProps) {
         </button>
       </div>
 
-      <div className="flex gap-1 rounded-2xl border border-stone-200 bg-white p-1">
-        {tabs.map(name => (
-          <button
-            key={name}
-            type="button"
-            aria-pressed={tab === name}
-            onClick={() => setTab(name)}
-            className={`flex-1 rounded-xl py-2 text-sm font-semibold transition ${
-              tab === name ? 'bg-stone-900 text-white' : 'text-stone-700 hover:bg-stone-100'
-            }`}
-          >
-            {name}
-          </button>
-        ))}
-      </div>
-
-      {tab === '每日' ? (
-        <Days days={history.days} />
+      {history.months.size === 0 ? (
+        <p className="text-stone-500">尚無結算紀錄</p>
       ) : (
-        <Months key={tab} months={history.months} measure={measures[tab]} />
+        <Overview history={history} />
       )}
 
       {onEnterTest && (
@@ -200,69 +189,183 @@ function History({ mode, history, onReload, onEnterTest }: HistoryProps) {
 
 const range = (count: number) => Array.from({ length: count }, (_, index) => index);
 
-type MonthsProps = {
-  months: SalesHistory['months'];
-  measure: (sums: Sums) => number;
-};
-
-/** One measure by month and by year. */
-function Months({ months, measure }: MonthsProps) {
-  if (months.size === 0) return <p className="text-stone-500">尚無結算紀錄</p>;
-
-  const valueOf = (month: string) => {
-    const sums = months.get(month);
-    return sums ? measure(sums) : null;
-  };
+/** One year against the year before, then every year side by side. */
+function Overview({ history: { months, days } }: { history: SalesHistory }) {
   const years = [...new Set([...months.keys()].map(month => month.slice(0, 4)))].sort();
-  const thisYear = String(new Date().getFullYear());
+  const [year, setYear] = useState(years[years.length - 1]);
+  const [measure, setMeasure] = useState(measures[0]);
+  const [month, setMonth] = useState<string | null>(null);
 
-  const monthBars = years.flatMap(year =>
-    range(12).map(index => {
-      const month = `${year}-${pad(index + 1)}`;
-      return {
-        key: month,
-        title: monthTitle(month),
-        axisLabel: index === 0 ? year : '',
-        value: valueOf(month),
-      };
-    })
-  );
-  const yearBars = years.map(year => {
-    const unfinished = year === thisYear;
-    return {
-      key: year,
-      title: unfinished ? `${year}（至今）` : year,
-      axisLabel: unfinished ? `${year}\n至今` : year,
-      value: monthBars
-        .filter(bar => bar.key.startsWith(year))
-        .reduce((sum, bar) => sum + (bar.value ?? 0), 0),
-    };
-  });
+  const now = new Date();
+  const isThisYear = year === String(now.getFullYear());
+  const lastYear = String(Number(year) - 1);
+  const yearIndex = years.indexOf(year);
+  const hasLastYear = years.includes(lastYear);
+
+  const valueOf = (key: string, { of }: Measure) => {
+    const sums = months.get(key);
+    return sums ? of(sums) : null;
+  };
+  /** Adds up the first months of a year. */
+  const total = (of: Measure, inYear: string, count = 12) =>
+    range(count).reduce((sum, index) => sum + (valueOf(`${inYear}-${pad(index + 1)}`, of) ?? 0), 0);
+
+  // This month is not over, so comparing it with a whole month would look like a drop.
+  const comparedMonths = isThisYear ? now.getMonth() : 12;
+
+  const showYear = (next: string) => {
+    setYear(next);
+    setMonth(null);
+  };
+
+  const dailyMonths = monthsOf(days.keys());
 
   return (
     <>
       <section className={cardClass}>
-        <h3 className="text-lg font-semibold text-stone-900">每月</h3>
-        <BarChart bars={monthBars} />
-        <YearTable years={years} valueOf={valueOf} />
+        <div className="flex items-center justify-between">
+          <ArrowButton
+            label="上一年"
+            disabled={yearIndex === 0}
+            onClick={() => showYear(years[yearIndex - 1])}
+          >
+            <ChevronLeft className="h-5 w-5" />
+          </ArrowButton>
+          <h3 className="text-2xl font-semibold tracking-tight text-stone-900">
+            {year}
+            {isThisYear && <span className="ml-2 text-base font-medium text-stone-500">至今</span>}
+          </h3>
+          <ArrowButton
+            label="下一年"
+            disabled={yearIndex === years.length - 1}
+            onClick={() => showYear(years[yearIndex + 1])}
+          >
+            <ChevronRight className="h-5 w-5" />
+          </ArrowButton>
+        </div>
+
+        <div className="mt-4 grid grid-cols-3 gap-2 md:gap-3">
+          {measures.map(option => (
+            <button
+              key={option.name}
+              type="button"
+              aria-pressed={option === measure}
+              onClick={() => setMeasure(option)}
+              className={`min-w-0 rounded-2xl border-2 p-2.5 text-left transition md:p-4 ${
+                option === measure
+                  ? 'border-stone-900 bg-white'
+                  : 'border-transparent bg-stone-50 hover:bg-stone-100'
+              }`}
+            >
+              <span className="block text-sm font-medium text-stone-500">{option.name}</span>
+              <span className="mt-1 block text-lg font-semibold tracking-tight text-stone-900 md:text-3xl">
+                {money(total(option, year))}
+              </span>
+              {hasLastYear && comparedMonths > 0 && (
+                <Change
+                  label={isThisYear && comparedMonths < 12 ? `1–${comparedMonths}月較去年` : '較去年'}
+                  current={total(option, year, comparedMonths)}
+                  previous={total(option, lastYear, comparedMonths)}
+                  moreIsBetter={option.moreIsBetter}
+                />
+              )}
+            </button>
+          ))}
+        </div>
+
+        <div className="mt-6 flex gap-4 text-sm text-stone-700">
+          <span className="flex items-center gap-1.5">
+            <span className="h-3 w-3 rounded-sm bg-sky-700" />
+            {year}
+          </span>
+          {hasLastYear && (
+            <span className="flex items-center gap-1.5">
+              <span className="h-3 w-3 rounded-sm bg-stone-400" />
+              {lastYear}
+            </span>
+          )}
+        </div>
+
+        <BarChart
+          bars={range(12).map(index => {
+            const key = `${year}-${pad(index + 1)}`;
+            return {
+              key,
+              title: `${index + 1}月`,
+              axisLabel: String(index + 1),
+              value: valueOf(key, measure),
+              previous: hasLastYear ? valueOf(`${lastYear}-${pad(index + 1)}`, measure) : undefined,
+            };
+          })}
+          selected={month}
+          onSelect={key => setMonth(key === month ? null : key)}
+        />
+
+        {month && !dailyMonths.includes(month) && (
+          <p className="mt-4 text-center text-sm text-stone-500">{monthTitle(month)}沒有每日紀錄</p>
+        )}
+        {!month && dailyMonths.some(key => key.startsWith(year)) && (
+          <p className="mt-4 text-center text-sm text-stone-500">點一個月份看每日營業額</p>
+        )}
       </section>
+
+      {month && dailyMonths.includes(month) && (
+        <Days
+          days={days}
+          months={dailyMonths}
+          month={month}
+          onMonthChange={next => {
+            setYear(next.slice(0, 4));
+            setMonth(next);
+          }}
+        />
+      )}
+
       <section className={cardClass}>
-        <h3 className="text-lg font-semibold text-stone-900">每年</h3>
-        <BarChart bars={yearBars} />
-        {/* Room for the second line under an unfinished year. */}
-        <div className="h-4" />
+        <h3 className="text-lg font-semibold text-stone-900">歷年比較：{measure.name}</h3>
+        <YearTable years={years} valueOf={key => valueOf(key, measure)} tint={measure.tint} />
       </section>
     </>
   );
 }
 
+type ChangeProps = {
+  label: string;
+  current: number;
+  previous: number;
+  moreIsBetter: boolean;
+};
+
+function Change({ label, current, previous, moreIsBetter }: ChangeProps) {
+  // A percentage of nothing, or of a loss, has no meaning.
+  if (previous <= 0) return null;
+
+  const percent = Math.round(((current - previous) / previous) * 100);
+  const color = !moreIsBetter || percent === 0
+    ? 'text-stone-700'
+    : percent > 0
+    ? 'text-emerald-700'
+    : 'text-rose-700';
+
+  return (
+    <span className="mt-1 block text-xs text-stone-500 md:text-sm">
+      <span className={`block font-semibold tabular-nums ${color}`}>
+        {percent > 0 ? '▲' : percent < 0 ? '▼' : ''} {Math.abs(percent)}%
+      </span>
+      {label}
+    </span>
+  );
+}
+
+type DaysProps = {
+  days: SalesHistory['days'];
+  months: string[];
+  month: string;
+  onMonthChange: (month: string) => void;
+};
+
 /** Revenue for each day of one month. */
-function Days({ days }: { days: SalesHistory['days'] }) {
-  const months = monthsOf(days.keys());
-  const [month, setMonth] = useState(months[months.length - 1]);
-
-  if (!month) return <p className="text-stone-500">尚無結算紀錄</p>;
-
+function Days({ days, months, month, onMonthChange }: DaysProps) {
   const [year, monthNumber] = month.split('-').map(Number);
   const bars = range(new Date(year, monthNumber, 0).getDate()).map(index => {
     const date = `${month}-${pad(index + 1)}`;
@@ -277,11 +380,11 @@ function Days({ days }: { days: SalesHistory['days'] }) {
 
   return (
     <MonthCard
-      label="營業額"
+      label="每日營業額"
       months={months}
       month={month}
       total={logged.reduce((sum, bar) => sum + bar.value!, 0)}
-      onMonthChange={setMonth}
+      onMonthChange={onMonthChange}
     >
       <BarChart key={month} bars={bars} />
       <ul className="mt-6 gap-x-10 text-sm sm:columns-2">

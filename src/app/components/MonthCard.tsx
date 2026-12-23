@@ -37,13 +37,13 @@ export function MonthCard({ label, months, month, total, onMonthChange, children
   return (
     <section className={cardClass}>
       <div className="flex items-center justify-between">
-        <MonthButton
+        <ArrowButton
           label="上個月"
           disabled={index === 0}
           onClick={() => onMonthChange(months[index - 1])}
         >
           <ChevronLeft className="h-5 w-5" />
-        </MonthButton>
+        </ArrowButton>
         <div className="text-center">
           <h3 className="text-sm font-medium text-stone-500">
             {monthTitle(month)}
@@ -53,27 +53,27 @@ export function MonthCard({ label, months, month, total, onMonthChange, children
             ${total.toLocaleString()}
           </p>
         </div>
-        <MonthButton
+        <ArrowButton
           label="下個月"
           disabled={index === months.length - 1}
           onClick={() => onMonthChange(months[index + 1])}
         >
           <ChevronRight className="h-5 w-5" />
-        </MonthButton>
+        </ArrowButton>
       </div>
       {children}
     </section>
   );
 }
 
-type MonthButtonProps = {
+type ArrowButtonProps = {
   label: string;
   disabled: boolean;
   onClick: () => void;
   children: ReactNode;
 };
 
-function MonthButton({ label, disabled, onClick, children }: MonthButtonProps) {
+export function ArrowButton({ label, disabled, onClick, children }: ArrowButtonProps) {
   return (
     <button
       type="button"

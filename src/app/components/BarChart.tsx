@@ -7,10 +7,21 @@ export type Bar = {
   axisLabel: string;
   /** Null when nothing was logged. */
   value: number | null;
+  /** The year before, drawn in gray beside it. Left out where there is nothing to compare. */
+  previous?: number | null;
+};
+
+type Props = {
+  bars: Bar[];
+  /** The key of the bar that stays marked after it is tapped. */
+  selected?: string | null;
+  onSelect?: (key: string) => void;
 };
 
 export const money = (value: number) => `${value < 0 ? '-' : ''}$${Math.abs(value).toLocaleString()}`;
-const describe = ({ value }: Bar) => (value === null ? '無紀錄' : money(value));
+const amount = (value: number | null) => (value === null ? '無紀錄' : money(value));
+const describe = ({ value, previous }: Bar) =>
+  previous === undefined ? amount(value) : `${amount(value)}（去年 ${amount(previous)}）`;
 
 /** A clean gap between gridlines, giving two or three above zero. */
 function axisStep(highest: number) {
@@ -20,10 +31,13 @@ function axisStep(highest: number) {
 }
 
 /** Bars rather than a line, because a line would suggest sales on days without any. */
-export function BarChart({ bars }: { bars: Bar[] }) {
-  const [active, setActive] = useState<number | null>(null);
+export function BarChart({ bars, selected = null, onSelect }: Props) {
+  const [pointed, setPointed] = useState<number | null>(null);
+  const selectedIndex = bars.findIndex(bar => bar.key === selected);
+  const active = pointed ?? (selectedIndex >= 0 ? selectedIndex : null);
 
-  const values = bars.map(bar => bar.value ?? 0);
+  const values = bars.flatMap(bar => [bar.value ?? 0, bar.previous ?? 0]);
+  const compares = bars.some(bar => bar.previous !== undefined);
   const step = axisStep(Math.max(...values.map(Math.abs)));
   const top = Math.max(1, Math.ceil(Math.max(...values) / step)) * step;
   const bottom = Math.min(0, Math.floor(Math.min(...values) / step)) * step;
@@ -32,6 +46,13 @@ export function BarChart({ bars }: { bars: Bar[] }) {
   const size = (value: number) => (Math.abs(value) / (top - bottom)) * 100;
   const position = (value: number) => ((value - bottom) / (top - bottom)) * 100;
 
+  const column = (value: number, className: string) => (
+    <span
+      className={`absolute max-w-6 ${value < 0 ? 'rounded-b-sm' : 'rounded-t-sm'} ${className}`}
+      style={{ bottom: `${position(Math.min(0, value))}%`, height: `${size(value)}%` }}
+    />
+  );
+
   const center = (index: number) => ((index + 0.5) / bars.length) * 100;
   const activeBar = active === null ? null : bars[active];
 
@@ -39,7 +60,7 @@ export function BarChart({ bars }: { bars: Bar[] }) {
   const pick = (event: PointerEvent<HTMLDivElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
     const index = Math.floor(((event.clientX - box.left) / box.width) * bars.length);
-    setActive(Math.min(bars.length - 1, Math.max(0, index)));
+    setPointed(Math.min(bars.length - 1, Math.max(0, index)));
   };
 
   return (
@@ -61,7 +82,7 @@ export function BarChart({ bars }: { bars: Bar[] }) {
           className="relative h-48 touch-pan-y"
           onPointerDown={pick}
           onPointerMove={pick}
-          onPointerLeave={event => event.pointerType === 'mouse' && setActive(null)}
+          onPointerLeave={event => event.pointerType === 'mouse' && setPointed(null)}
         >
           {ticks.map(value => (
             <div
@@ -77,19 +98,18 @@ export function BarChart({ bars }: { bars: Bar[] }) {
                 key={bar.key}
                 type="button"
                 aria-label={`${bar.title} ${describe(bar)}`}
-                onFocus={() => setActive(index)}
-                onBlur={() => setActive(null)}
-                className="relative h-full min-w-0 flex-1 outline-none"
+                onFocus={() => setPointed(index)}
+                onBlur={() => setPointed(null)}
+                onClick={() => onSelect?.(bar.key)}
+                className={`relative h-full min-w-0 flex-1 outline-none transition-opacity ${
+                  active === null || active === index ? '' : 'opacity-40'
+                }`}
               >
-                <span
-                  className={`absolute inset-x-px mx-auto max-w-6 bg-sky-700 transition-opacity ${
-                    (bar.value ?? 0) < 0 ? 'rounded-b-sm' : 'rounded-t-sm'
-                  } ${active === null || active === index ? '' : 'opacity-40'}`}
-                  style={{
-                    bottom: `${position(Math.min(0, bar.value ?? 0))}%`,
-                    height: `${size(bar.value ?? 0)}%`,
-                  }}
-                />
+                {compares && column(bar.previous ?? 0, 'left-[12%] right-1/2 mr-px ml-auto bg-stone-400')}
+                {column(
+                  bar.value ?? 0,
+                  compares ? 'left-1/2 right-[12%] ml-px bg-sky-700' : 'inset-x-px mx-auto bg-sky-700'
+                )}
               </button>
             ))}
           </div>
