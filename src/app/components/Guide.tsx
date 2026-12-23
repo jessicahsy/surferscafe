@@ -55,7 +55,7 @@ const sections: Section[] = [
   {
     title: '還有問題？',
     icon: HelpCircle,
-    steps: ['直接問 Jay 或 Jess，別客氣！'],
+    steps: ['直接問傑哥，別客氣！'],
   },
 ];
 
