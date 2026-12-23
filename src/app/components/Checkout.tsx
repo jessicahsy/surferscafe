@@ -239,6 +239,7 @@ export function Checkout({ cart, updateQuantity, onConfirm, onCancel }: Props) {
                       <div className="flex items-start justify-between gap-3">
                         <div>
                           <h4 className="font-semibold text-stone-900">{item.name}</h4>
+                          {item.memo && <p className="text-sm text-stone-700">{item.memo}</p>}
                           <p className="text-sm text-stone-500">單價 ${item.price}</p>
                         </div>
 
@@ -251,7 +252,7 @@ export function Checkout({ cart, updateQuantity, onConfirm, onCancel }: Props) {
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className={item.menuItemId ? 'hidden' : 'flex items-center gap-2'}>
                       <button
                         onClick={() => updateQuantity(item.id, item.quantity - 1)}
                         className="rounded-2xl border border-stone-200 bg-white p-2 text-stone-600 transition hover:bg-stone-100"
