@@ -10,6 +10,7 @@ import { ArrowButton, buttonClass, cardClass, monthTitle, monthsOf, pad } from '
 import { TestModeDialog } from './TestMode';
 import { YearTable } from './YearTable';
 import { scrollTargetClass, useScrollTo } from '../useScrollTo';
+import { TabPill, enterClass } from '../transitions';
 import { fetchHistory, type SalesHistory } from '../sheets';
 
 type Sums = { revenue: number; expense: number };
@@ -155,33 +156,41 @@ function History({ mode, history, items, onReload, onEnterTest }: HistoryProps) 
 
   if (page === 'years') {
     return (
-      <AllYears
-        months={history.months}
-        measure={measure}
-        onMeasureChange={setMeasure}
-        onBack={() => setPage('history')}
-      />
+      <div key={page} className={enterClass}>
+        <AllYears
+          months={history.months}
+          measure={measure}
+          onMeasureChange={setMeasure}
+          onBack={() => setPage('history')}
+        />
+      </div>
     );
   }
 
   if (page === 'items') {
-    return <Items mode={mode} {...items} onBack={() => setPage('history')} />;
+    return (
+      <div key={page} className={enterClass}>
+        <Items mode={mode} {...items} onBack={() => setPage('history')} />
+      </div>
+    );
   }
 
   if (page === 'expenses') {
     return (
-      <Expenses
-        mode={mode}
-        expenses={history.expenses}
-        monthlySums={history.months}
-        onChanged={onReload}
-        onBack={() => setPage('history')}
-      />
+      <div key={page} className={enterClass}>
+        <Expenses
+          mode={mode}
+          expenses={history.expenses}
+          monthlySums={history.months}
+          onChanged={onReload}
+          onBack={() => setPage('history')}
+        />
+      </div>
     );
   }
 
   return (
-    <div className="mx-auto max-w-3xl space-y-5 px-4 py-8 md:px-6">
+    <div key={page} className={`mx-auto max-w-3xl space-y-5 px-4 py-8 md:px-6 ${enterClass}`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-2xl font-semibold tracking-tight">營業紀錄</h2>
         <div className="flex gap-2 sm:gap-3">
@@ -251,20 +260,22 @@ function AllYears({ months, measure, onMeasureChange, onBack }: AllYearsProps) {
       </div>
 
       <section className={cardClass}>
-        <div className="grid grid-cols-3 gap-1 rounded-2xl bg-stone-100 p-1">
+        <div className="relative isolate grid grid-cols-3 gap-1 rounded-2xl bg-stone-100 p-1">
           {measures.map(option => (
             <button
               key={option.name}
               type="button"
+              data-tab={option.name}
               aria-pressed={option === measure}
               onClick={() => onMeasureChange(option)}
               className={`rounded-xl py-3 font-semibold transition ${
-                option === measure ? 'bg-stone-900 text-white' : 'text-stone-700 hover:bg-stone-200'
+                option === measure ? 'text-white' : 'text-stone-700 hover:bg-stone-200'
               }`}
             >
-              {option.name}
+              <span className="relative z-10">{option.name}</span>
             </button>
           ))}
+          <TabPill active={measure.name} className="rounded-xl" />
         </div>
         <YearTable
           years={yearsOf(months)}
