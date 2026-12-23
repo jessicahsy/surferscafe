@@ -1,27 +1,13 @@
 import { useMemo, type ReactNode } from 'react';
 import { format } from 'date-fns';
 import { Store, ClipboardList, CreditCard } from 'lucide-react';
-import type { Order, PaymentMethod } from '../App';
+import type { Order } from '../App';
+import { PAID_METHODS, isUnpaid, summarizeOrders } from '../orderMath';
 
 type Props = {
   orders: Order[];
   onSettleToday: () => void;
 };
-
-const paymentMethodLabels: Record<PaymentMethod, string> = {
-  現金: '現金',
-  'LINE Pay': 'LINE Pay',
-  '街口支付': '街口支付',
-  刷卡: '刷卡',
-  '待付款': '待付款',
-};
-
-const paymentMethodOrder: Exclude<PaymentMethod, '待付款' | '轉帳'>[] = [
-  '現金',
-  'LINE Pay',
-  '街口支付',
-  '刷卡',
-];
 
 function StatCard({
   title,
@@ -66,46 +52,12 @@ export function DailySummary({ orders, onSettleToday }: Props) {
     [orders, today]
   );
 
-  const cafeRevenue = useMemo(
-    () => todayOrders.reduce((sum, order) => sum + order.cafeTotal, 0),
-    [todayOrders]
-  );
+  const summary = useMemo(() => summarizeOrders(todayOrders), [todayOrders]);
+  const unpaidCount = todayOrders.filter(isUnpaid).length;
 
-  const activeCount = todayOrders.filter(order => order.status === '製作中').length;
-  const completedCount = todayOrders.filter(order => order.status === '完成').length;
-
-  const paymentBreakdown = useMemo(() => {
-    const totals = Object.fromEntries(
-      paymentMethodOrder.map(method => [method, 0])
-    ) as Record<Exclude<PaymentMethod, '待付款' | '轉帳'>, number>;
-
-    todayOrders
-      .filter(order => order.status === '完成')
-      .forEach(order => {
-        const paymentSplits = order.paymentSplits || [];
-
-        paymentSplits.forEach(split => {
-          const amount = Number(split.amount) || 0;
-
-          if (split.method === '現金') {
-            totals['現金'] += amount;
-          } else if (split.method === 'LINE Pay') {
-            totals['LINE Pay'] += amount;
-          } else if (split.method === '街口支付') {
-            totals['街口支付'] += amount;
-          } else if (split.method === '刷卡') {
-            totals['刷卡'] += amount;
-          }
-        });
-      });
-
-    return paymentMethodOrder
-      .map(method => ({
-        method,
-        amount: Math.round(totals[method]),
-      }))
-      .filter(item => item.amount > 0);
-  }, [todayOrders]);
+  const paymentBreakdown = PAID_METHODS
+    .map(method => ({ method, amount: summary.payments[method] }))
+    .filter(item => item.amount > 0);
 
   return (
     <div className="px-4 py-5 md:px-6 lg:px-8">
@@ -128,7 +80,7 @@ export function DailySummary({ orders, onSettleToday }: Props) {
           <div className="col-span-2 h-full">
             <StatCard
               title="咖啡廳營業額"
-              value={`$${cafeRevenue.toLocaleString()}`}
+              value={`$${summary.total.toLocaleString()}`}
               icon={<Store className="h-5 w-5 text-amber-700" />}
               accent="bg-amber-100"
             />
@@ -137,8 +89,8 @@ export function DailySummary({ orders, onSettleToday }: Props) {
           <div className="col-span-1 h-full">
             <StatCard
               title="今日訂單數"
-              value={`${todayOrders.length}`}
-              subtext="含進行中與已完成"
+              value={`${summary.orderCount}`}
+              subtext={unpaidCount > 0 ? `另有 ${unpaidCount} 張未付款` : undefined}
               icon={<ClipboardList className="h-5 w-5 text-stone-700" />}
               accent="bg-stone-100"
             />
@@ -149,7 +101,6 @@ export function DailySummary({ orders, onSettleToday }: Props) {
           <div className="mb-4 flex items-center justify-between">
             <div>
               <p className="text-sm font-medium text-stone-500">付款方式統計</p>
-              <p className="mt-1 text-xs text-stone-400">依今日已完成訂單付款拆分加總</p>
             </div>
             <div className="rounded-2xl bg-stone-100 p-3">
               <CreditCard className="h-5 w-5 text-stone-700" />
@@ -168,7 +119,7 @@ export function DailySummary({ orders, onSettleToday }: Props) {
                   className="flex items-center justify-between rounded-3xl border border-stone-200 bg-stone-50 px-4 py-4"
                 >
                   <span className="font-medium text-stone-700">
-                    {paymentMethodLabels[item.method]}
+                    {item.method}
                   </span>
                   <span className="text-lg font-semibold tracking-tight text-stone-900">
                     ${item.amount.toLocaleString()}
