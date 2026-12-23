@@ -15,6 +15,7 @@ SurfersCafe is a point-of-sale style ordering interface for a café menu. It sup
 - Guide for new helpers (`小幫手上手指南`), opened from the opening page. Update `Guide.tsx` when a button it names changes
 - Message form (`留言箱`) at the end of the guide. The Apps Script emails each message to the address in its `MESSAGE_EMAIL` script property, at most 20 a day. Keep the address out of this public repository
 - Owner page (`營業紀錄`), opened from the opening page with a security code. The app checks the code (`OWNER_CODE` in `OwnerPage.tsx`), which only stops helpers from opening it by accident: the daily logs can still be read by anyone with the script address. The page shows income (`收入`), expenses (`支出`) and profit (`利潤`), named after the tabs of the sheet, for one year against the year before. Tapping a month shows its revenue by day as a calendar. A table of every month and year (`歷年比較`) opens below. Logged expenses have their own page (`支出記錄`) with a bar for each month and the tapped month listed below, where they can be corrected or deleted after pressing `編輯`. Months come from the `monthly_raw` tab. Each expense change first copies the old values to the `expense_changes` tab, which the script creates. A day that was never closed has no log, so it is not in the totals
+- Item page (`品項管理`), opened from the owner page. After pressing `編輯`, tapping an item changes its photo, name or price, or stops selling it (`停售`). `新增` adds an item. An item keeps its `item_id` when it is renamed, so past orders still match. Photos are shrunk on the device and saved in the `item_photos` tab, where they take the place of `image_url`. Each change first copies the old name, price and `active` to the `inventory_changes` tab. The script creates both tabs. Other devices show a change after the app is reloaded
 - Local persistence using `localStorage`
 - Test mode (`測試模式`), opened from the bottom of the owner page. Everything then reads from and writes to TEST Cafe, a copy of the live sheet, and orders and order numbers on the device are kept apart from the live ones. The app returns to live mode when it is reopened or reloaded, or when a new day starts
 
@@ -35,6 +36,7 @@ SurfersCafe is a point-of-sale style ordering interface for a café menu. It sup
 - `src/app/components/ActiveOrders.tsx` — active/completed order list and settlement actions
 - `src/app/components/DailySummary.tsx` — revenue summary and daily settlement
 - `src/app/orderMath.ts` — revenue and payment calculations
+- `src/app/components/Items.tsx` — items on the menu, and the form that changes them
 - `src/app/sheets.ts` — requests to the Google Sheet
 - `apps-script/Code.gs` — source copy of the Apps Script; paste it into the sheet's script editor and deploy a new version after changing it
 - `src/app/components/Menu.tsx` — menu listing and cart controls

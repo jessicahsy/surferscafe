@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react';
-import { ChevronLeft, ChevronRight, FlaskConical, ReceiptText } from 'lucide-react';
+import { ChevronLeft, ChevronRight, FlaskConical, Package, ReceiptText } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Mode } from './Inventory';
+import { Items, type ItemsProps } from './Items';
 import { BarChart, money } from './BarChart';
 import { Expenses } from './Expenses';
 import { DailyCalendar } from './DailyCalendar';
@@ -38,11 +39,12 @@ const codeErrors = {
 
 type Props = {
   mode: Mode;
+  items: Omit<ItemsProps, 'mode' | 'onBack'>;
   onEnterTest: () => void;
 };
 
 /** Asks for the code each time it is opened, because helpers share the device. */
-export function OwnerPage({ mode, onEnterTest }: Props) {
+export function OwnerPage({ mode, items, onEnterTest }: Props) {
   const [history, setHistory] = useState<SalesHistory | null>(null);
 
   const reload = () => {
@@ -58,6 +60,7 @@ export function OwnerPage({ mode, onEnterTest }: Props) {
     <History
       mode={mode}
       history={history}
+      items={items}
       onReload={reload}
       onEnterTest={mode === 'live' ? onEnterTest : undefined}
     />
@@ -131,22 +134,27 @@ function CodeForm({ mode, onUnlock }: { mode: Mode; onUnlock: (history: SalesHis
 type HistoryProps = {
   mode: Mode;
   history: SalesHistory;
+  items: Props['items'];
   onReload: () => void;
   /** Left out in test mode, where the banner leads back to live mode. */
   onEnterTest?: () => void;
 };
 
-function History({ mode, history, onReload, onEnterTest }: HistoryProps) {
-  const [showingExpenses, setShowingExpenses] = useState(false);
+function History({ mode, history, items, onReload, onEnterTest }: HistoryProps) {
+  const [page, setPage] = useState<'history' | 'items' | 'expenses'>('history');
   const [askingTest, setAskingTest] = useState(false);
 
-  if (showingExpenses) {
+  if (page === 'items') {
+    return <Items mode={mode} {...items} onBack={() => setPage('history')} />;
+  }
+
+  if (page === 'expenses') {
     return (
       <Expenses
         mode={mode}
         expenses={history.expenses}
         onChanged={onReload}
-        onBack={() => setShowingExpenses(false)}
+        onBack={() => setPage('history')}
       />
     );
   }
@@ -155,14 +163,16 @@ function History({ mode, history, onReload, onEnterTest }: HistoryProps) {
     <div className="mx-auto max-w-3xl space-y-5 px-4 py-8 md:px-6">
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-2xl font-semibold tracking-tight">營業紀錄</h2>
-        <button
-          type="button"
-          onClick={() => setShowingExpenses(true)}
-          className={buttonClass}
-        >
-          <ReceiptText className="h-4 w-4" />
-          支出記錄
-        </button>
+        <div className="flex gap-3">
+          <button type="button" onClick={() => setPage('items')} className={buttonClass}>
+            <Package className="h-4 w-4" />
+            品項管理
+          </button>
+          <button type="button" onClick={() => setPage('expenses')} className={buttonClass}>
+            <ReceiptText className="h-4 w-4" />
+            支出記錄
+          </button>
+        </div>
       </div>
 
       {history.months.size === 0 ? (

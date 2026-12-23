@@ -161,7 +161,7 @@ export function Expenses({ mode, expenses, onChanged, onBack }: Props) {
   );
 }
 
-const fieldClass =
+export const fieldClass =
   'mt-2 w-full rounded-2xl border border-stone-200 bg-stone-50 px-4 py-3 text-stone-900 outline-none focus:border-stone-400';
 
 type DialogProps = {
