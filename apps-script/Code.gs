@@ -1,0 +1,308 @@
+/**
+ * Google Apps Script behind the POS. This file is the source copy: after changing it,
+ * paste it into the sheet's Extensions > Apps Script editor, then use
+ * Deploy > Manage deployments > Edit > New version, so the web app URL stays the same.
+ */
+const SHEET_NAMES = {
+  inventory: 'inventory',
+  orders: 'orders',
+  dailySummary: 'daily_summary',
+  expense: 'expense',
+};
+
+const SUMMARY_FIELDS = [
+  'orders_count',
+  'revenue',
+  'cash_amount',
+  'line_amount',
+  'jko_amount',
+  'card_amount',
+];
+
+function doGet(e) {
+  const action = (e && e.parameter && e.parameter.action) ? e.parameter.action : 'inventory';
+
+  if (action === 'inventory') return jsonResponse(getInventory());
+  if (action === 'orders') return jsonResponse(getOrders());
+  if (action === 'daily_summary') return jsonResponse(getDailySummary());
+  if (action === 'expense') return jsonResponse(getExpenses());
+
+  return jsonResponse({ error: 'Unknown action' });
+}
+
+function doPost(e) {
+  try {
+    const body = e && e.postData && e.postData.contents
+      ? JSON.parse(e.postData.contents)
+      : {};
+
+    const action = body.action;
+
+    if (action === 'logOrder') return jsonResponse({ ok: true, result: logOrder(body) });
+    if (action === 'closeDay') return jsonResponse({ ok: true, result: closeDay(body) });
+    if (action === 'logExpense') return jsonResponse({ ok: true, result: logExpense(body) });
+
+    // Devices still showing the old page. It clears its orders whatever the answer, so
+    // this has to keep saving: today's date, replacing any earlier log, as before.
+    if (action === 'logDailySummary') {
+      const today = formatDate_(new Date(), 'yyyy-MM-dd');
+      const result = closeDay(Object.assign({}, body, { date: today, mode: 'overwrite' }));
+      return jsonResponse({ ok: true, result });
+    }
+
+    return jsonResponse({ error: 'Unknown action' });
+  } catch (err) {
+    return jsonResponse({ error: String(err) });
+  }
+}
+
+function getInventory() {
+  return readRows_(SHEET_NAMES.inventory).map(item => ({
+    item_id: String(item.item_id || '').trim(),
+    item_name: String(item.item_name || '').trim(),
+    category: String(item.category || '').trim(),
+    price: Number(item.price || 0),
+    active: Number(item.active || 0),
+    image_url: String(item.image_url || '').trim(),
+  }));
+}
+
+function getOrders() {
+  return readRows_(SHEET_NAMES.orders).map(order => ({
+    order_id: String(order.order_id || '').trim(),
+    date: toDateKey_(order.date),
+    time: String(order.time || '').trim(),
+    items: safeParseJson_(order.items, []),
+    total: Number(order.total || 0),
+    payment_methods: safeParseJson_(order.payment_methods, []),
+  }));
+}
+
+function getDailySummary() {
+  return readRows_(SHEET_NAMES.dailySummary).map(toDailyLog_);
+}
+
+function getExpenses() {
+  return readRows_(SHEET_NAMES.expense).map(row => ({
+    date: toDateKey_(row.date),
+    amount: Number(row.amount || 0),
+    item: String(row.item || '').trim(),
+  }));
+}
+
+/** A refund arrives as the same order with a negative total and negative payments. */
+function logOrder(body) {
+  const sheet = getSheet_(SHEET_NAMES.orders);
+  const order = body.order || {};
+  const now = new Date();
+
+  const row = [
+    String(order.id || order.orderId || '').trim(),
+    isDateKey_(body.date) ? body.date : formatDate_(now, 'yyyy-MM-dd'),
+    JSON.stringify(order.items || []),
+    Number(order.cafeTotal || order.orderTotal || order.total || 0),
+    JSON.stringify(
+      normalizePaymentMethods_(
+        order.paymentSplits || order.payment_methods || order.payments || []
+      )
+    ),
+    formatDate_(now, 'h:mm:ss a'),
+  ];
+
+  sheet.appendRow(row);
+  return row;
+}
+
+function logExpense(body) {
+  const sheet = getSheet_(SHEET_NAMES.expense);
+
+  const date = String(body.date || body.Date || '').trim();
+  const amount = Number(body.Amount || body.amount || 0);
+  const item = String(body.Item || body.item || '').trim();
+
+  if (!date) throw new Error('Missing expense date');
+  if (!item) throw new Error('Missing expense item');
+  if (!amount || amount <= 0) throw new Error('Invalid expense amount');
+
+  sheet.appendRow([date, amount, item]);
+
+  return { date, amount, item };
+}
+
+/**
+ * Logs one day. If that day already has a log, nothing is written unless mode says
+ * whether to 'combine' with it or 'overwrite' it. The caller gets the existing log
+ * back so it can ask.
+ */
+function closeDay(body) {
+  const date = String(body.date || '');
+  if (!isDateKey_(date)) throw new Error('Invalid closing date');
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+
+  try {
+    const sheet = getSheet_(SHEET_NAMES.dailySummary);
+    const values = sheet.getDataRange().getValues();
+    const headers = normalizeHeaders_(values[0]);
+
+    const matches = [];
+    values.slice(1).forEach((row, index) => {
+      const log = toDailyLog_(rowToObject_(headers, row));
+      if (log.date === date) matches.push({ rowNumber: index + 2, log });
+    });
+
+    // Some past days have more than one row, so treat them as a single log.
+    const existing = matches.length === 0 ? null : matches.reduce((sum, match) => {
+      if (!sum) return Object.assign({}, match.log);
+      SUMMARY_FIELDS.forEach(field => { sum[field] += match.log[field]; });
+      sum.settled_at = match.log.settled_at;
+      return sum;
+    }, null);
+
+    // The same closing sent again, because the first reply never reached the device.
+    const properties = PropertiesService.getScriptProperties();
+    const closeKey = closeKey_(date, body.closeId);
+    if (existing && body.closeId && properties.getProperty('lastClose') === closeKey) {
+      return { status: 'already_logged', saved: existing };
+    }
+
+    const mode = body.mode || 'check';
+    if (existing && mode !== 'combine' && mode !== 'overwrite') {
+      return { status: 'conflict', existing };
+    }
+
+    const saved = {
+      date,
+      orders_count: Number(body.orderCount || 0),
+      revenue: Number(body.revenue || 0),
+      cash_amount: Number(body.cashAmount || 0),
+      line_amount: Number(body.lineAmount || 0),
+      jko_amount: Number(body.jkoAmount || 0),
+      card_amount: Number(body.cardAmount || 0),
+      settled_at: String(body.settledAt || formatDate_(new Date(), 'h:mm:ss a')),
+    };
+
+    if (existing && mode === 'combine') {
+      SUMMARY_FIELDS.forEach(field => { saved[field] += existing[field]; });
+    }
+
+    if (existing) {
+      SUMMARY_FIELDS.concat('settled_at').forEach(field => {
+        sheet.getRange(matches[0].rowNumber, headers.indexOf(field) + 1).setValue(saved[field]);
+      });
+      matches.slice(1).reverse().forEach(match => sheet.deleteRow(match.rowNumber));
+    } else {
+      sheet.appendRow([date].concat(SUMMARY_FIELDS.map(field => saved[field]), saved.settled_at));
+    }
+
+    SpreadsheetApp.flush();
+    properties.setProperty('lastClose', closeKey);
+
+    const status = !existing ? 'created' : mode === 'combine' ? 'combined' : 'overwritten';
+    return { status, saved };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Hashed because script properties are limited to 9 KB each. */
+function closeKey_(date, closeId) {
+  const digest = Utilities.computeDigest(
+    Utilities.DigestAlgorithm.SHA_256,
+    `${date}|${closeId}`
+  );
+  return Utilities.base64Encode(digest);
+}
+
+function toDailyLog_(row) {
+  const log = { date: toDateKey_(row.date) };
+  SUMMARY_FIELDS.forEach(field => { log[field] = Number(row[field] || 0); });
+  log.settled_at = row.settled_at instanceof Date
+    ? formatDate_(row.settled_at, 'h:mm:ss a')
+    : String(row.settled_at || '').trim();
+  return log;
+}
+
+function normalizePaymentMethods_(payments) {
+  if (!Array.isArray(payments)) return [];
+
+  return payments.map(split => {
+    if (Array.isArray(split)) {
+      return {
+        method: String(split[0] || '').trim(),
+        amount: Number(split[1] || 0),
+      };
+    }
+
+    return {
+      method: String(split.method || '').trim(),
+      amount: Number(split.amount || split.value || 0),
+    };
+  });
+}
+
+function isDateKey_(value) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(String(value || ''));
+}
+
+function toDateKey_(value) {
+  return value instanceof Date ? formatDate_(value, 'yyyy-MM-dd') : String(value || '').trim();
+}
+
+function formatDate_(date, pattern) {
+  return Utilities.formatDate(date, Session.getScriptTimeZone(), pattern);
+}
+
+function getSheet_(name) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(name);
+  if (!sheet) throw new Error(`Missing sheet: ${name}`);
+  return sheet;
+}
+
+function readRows_(name) {
+  const values = getSheet_(name).getDataRange().getValues();
+  if (values.length < 2) return [];
+
+  const headers = normalizeHeaders_(values[0]);
+
+  return values.slice(1)
+    .filter(row => row.some(cell => cell !== '' && cell !== null))
+    .map(row => rowToObject_(headers, row));
+}
+
+function normalizeHeaders_(headers) {
+  return headers.map(h =>
+    String(h || '')
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, '_')
+  );
+}
+
+function rowToObject_(headers, row) {
+  const obj = {};
+  headers.forEach((header, index) => {
+    obj[header] = row[index];
+  });
+  return obj;
+}
+
+function safeParseJson_(value, fallback) {
+  if (value === null || value === undefined || value === '') return fallback;
+  if (Array.isArray(value)) return value;
+  if (typeof value === 'object') return value;
+
+  try {
+    return JSON.parse(String(value));
+  } catch (err) {
+    return fallback;
+  }
+}
+
+function jsonResponse(data) {
+  return ContentService
+    .createTextOutput(JSON.stringify(data))
+    .setMimeType(ContentService.MimeType.JSON);
+}

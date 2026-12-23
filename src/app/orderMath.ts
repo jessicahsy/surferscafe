@@ -22,6 +22,8 @@ export function formatLocalDateKey(date: Date) {
   return `${year}-${month}-${day}`;
 }
 
+export const orderDateKey = (order: Order) => formatLocalDateKey(order.timestamp);
+
 export const isUnpaid = (order: Order) => order.status === '待付款';
 
 /** What is still owed. Part of a split payment may already have been paid. */
