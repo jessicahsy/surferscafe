@@ -42,21 +42,26 @@ const methodCodes: Record<string, string> = {
   刷卡: 'card',
 };
 
-/** Logs café sales only, so an order's total always equals its payments. */
-export async function logOrder(order: Order) {
+/**
+ * Logs café sales only, so an order's total always equals its payments.
+ * A refund is the same order again with negative amounts.
+ */
+export async function logOrder(order: Order, { refund = false } = {}) {
+  const sign = refund ? -1 : 1;
+
   await postToSheets({
     action: 'logOrder',
     date: orderDateKey(order),
     order: {
       orderId: order.id,
-      orderTotal: order.cafeTotal,
+      orderTotal: order.cafeTotal * sign,
       items: order.items.map(item => ({
         itemId: item.id,
         count: item.quantity,
       })),
       payments: cafePayments(order).map(split => ({
         method: methodCodes[split.method],
-        amount: split.amount,
+        amount: split.amount * sign,
       })),
     },
   });
