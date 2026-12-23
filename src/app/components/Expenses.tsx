@@ -172,35 +172,24 @@ export function Expenses({ mode, expenses, monthlySums, onChanged, onBack }: Pro
               setOfYear(false);
             }}
           />
-          <p className="mt-4 text-center text-sm text-stone-500">點一個月份看明細</p>
+          <p className="mt-4 text-center text-sm text-stone-500">點一個月份看明細。</p>
           <div className="mt-6 border-t border-stone-100 pt-4">
             {inYear.length > 0 && (
-              <>
-                <p className="px-2 pb-2 text-sm text-stone-500">點一個分類，就不計入長條圖和總額</p>
-                <CategoryToggles
-                  amounts={inYearByCategory}
-                  hidden={hidden}
-                  onToggle={category =>
-                    // Kept in the order of the list, for the line under the total.
-                    setHidden(
-                      expenseCategories.filter(option => hidden.includes(option) !== (option === category))
-                    )
-                  }
-                />
-              </>
+              <CategoryToggles
+                amounts={inYearByCategory}
+                hidden={hidden}
+                onToggle={category =>
+                  // Kept in the order of the list, for the line under the total.
+                  setHidden(
+                    expenseCategories.filter(option => hidden.includes(option) !== (option === category))
+                  )
+                }
+              />
             )}
             {unsortedBars.length > 0 && (
               <div className="flex items-center gap-3 px-2 py-2.5 text-stone-900">
                 <span className="h-3.5 w-3.5 shrink-0 rounded-sm" style={{ background: UNSORTED_COLOR }} />
-                <span className="flex-1">
-                  未分類
-                  <span className="block text-sm text-stone-500">
-                    {unsortedBars.length === 1
-                      ? unsortedBars[0].title
-                      : `${unsortedBars[0].axisLabel}–${unsortedBars[unsortedBars.length - 1].title}`}
-                    只有總額，一律計入
-                  </span>
-                </span>
+                <span className="flex-1">未分類</span>
                 <span className="font-semibold tabular-nums">${sumOf(unsortedBars).toLocaleString()}</span>
                 {/* As wide as the percentage and the eye of the categories. */}
                 <span className="w-[4.5rem]" />
