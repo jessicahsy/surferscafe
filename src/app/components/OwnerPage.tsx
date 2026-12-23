@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react';
-import { ArrowLeft, ChevronLeft, ChevronRight, FlaskConical, ReceiptText, Table2 } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, FlaskConical, Package, ReceiptText, Table2 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Mode } from './Inventory';
+import { Items, type ItemsProps } from './Items';
 import { BarChart, money } from './BarChart';
 import { Expenses } from './Expenses';
 import { DailyCalendar } from './DailyCalendar';
@@ -46,11 +47,12 @@ const codeErrors = {
 
 type Props = {
   mode: Mode;
+  items: Omit<ItemsProps, 'mode' | 'onBack'>;
   onEnterTest: () => void;
 };
 
 /** Asks for the code each time it is opened, because helpers share the device. */
-export function OwnerPage({ mode, onEnterTest }: Props) {
+export function OwnerPage({ mode, items, onEnterTest }: Props) {
   const [history, setHistory] = useState<SalesHistory | null>(null);
 
   const reload = () => {
@@ -66,6 +68,7 @@ export function OwnerPage({ mode, onEnterTest }: Props) {
     <History
       mode={mode}
       history={history}
+      items={items}
       onReload={reload}
       onEnterTest={mode === 'live' ? onEnterTest : undefined}
     />
@@ -139,13 +142,14 @@ function CodeForm({ mode, onUnlock }: { mode: Mode; onUnlock: (history: SalesHis
 type HistoryProps = {
   mode: Mode;
   history: SalesHistory;
+  items: Props['items'];
   onReload: () => void;
   /** Left out in test mode, where the banner leads back to live mode. */
   onEnterTest?: () => void;
 };
 
-function History({ mode, history, onReload, onEnterTest }: HistoryProps) {
-  const [page, setPage] = useState<'history' | 'years' | 'expenses'>('history');
+function History({ mode, history, items, onReload, onEnterTest }: HistoryProps) {
+  const [page, setPage] = useState<'history' | 'years' | 'items' | 'expenses'>('history');
   const [measure, setMeasure] = useState(measures[0]);
   const [askingTest, setAskingTest] = useState(false);
 
@@ -158,6 +162,10 @@ function History({ mode, history, onReload, onEnterTest }: HistoryProps) {
         onBack={() => setPage('history')}
       />
     );
+  }
+
+  if (page === 'items') {
+    return <Items mode={mode} {...items} onBack={() => setPage('history')} />;
   }
 
   if (page === 'expenses') {
@@ -183,6 +191,10 @@ function History({ mode, history, onReload, onEnterTest }: HistoryProps) {
               總覽
             </button>
           )}
+          <button type="button" onClick={() => setPage('items')} className={buttonClass}>
+            <Package className="hidden h-4 w-4 sm:block" />
+            品項管理
+          </button>
           <button type="button" onClick={() => setPage('expenses')} className={buttonClass}>
             <ReceiptText className="hidden h-4 w-4 sm:block" />
             支出記錄
