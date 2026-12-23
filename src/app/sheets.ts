@@ -208,6 +208,45 @@ export async function fetchHistory(mode: Mode): Promise<SalesHistory> {
   return { days, months, expenses };
 }
 
+/** A paid order in the orders tab. */
+export type LoggedOrder = {
+  date: string;
+  /** From 0 to 23. Null for early orders, which were logged without a time. */
+  hour: number | null;
+  /** -1 for a refund, which is the same order again with a negative total. */
+  sign: 1 | -1;
+  items: { id: string; quantity: number }[];
+};
+
+type OrderRow = {
+  date: string;
+  time: string;
+  total: number;
+  items: { itemId?: string; count?: number }[];
+};
+
+/** Reads 3:02:32 PM, and the date in 1899 that the script answers for a cell holding a time. */
+function toHour(time: string) {
+  const match = /(\d{1,2}):\d{2}(?::\d{2})?\s*([AP]M)?/i.exec(time);
+  if (!match) return null;
+  const hour = Number(match[1]);
+  return match[2] ? (hour % 12) + (match[2].toUpperCase() === 'PM' ? 12 : 0) : hour;
+}
+
+/** Orders of drinks or food. Merchandise is left out, as it is in the revenue. */
+export async function fetchOrders(mode: Mode): Promise<LoggedOrder[]> {
+  return (await getRows<OrderRow>(mode, 'orders'))
+    .map(({ date, time, total, items }): LoggedOrder => ({
+      date: toDateKey(date),
+      hour: toHour(time),
+      sign: total < 0 ? -1 : 1,
+      items: items
+        .map(item => ({ id: String(item.itemId ?? ''), quantity: Number(item.count ?? 0) }))
+        .filter(({ id }) => /^[df]-/.test(id)),
+    }))
+    .filter(({ date, items }) => isDateKey(date) && items.length > 0);
+}
+
 /** The Apps Script holds the code, because this app is public. */
 export async function checkOwnerCode(mode: Mode, code: string) {
   return postToSheets<{ status: 'ok' | 'wrong' | 'locked' | 'not_set' }>(mode, {

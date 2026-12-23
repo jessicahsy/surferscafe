@@ -94,7 +94,7 @@ export function DailyCalendar({ days, months, month, onMonthChange }: Props) {
                   </span>
                   <span
                     className={`mt-1 w-3/5 max-w-9 rounded-t ${
-                      column >= FIRST_WEEKEND_COLUMN ? 'bg-sky-700' : 'bg-stone-400'
+                      column >= FIRST_WEEKEND_COLUMN ? 'bg-caramel' : 'bg-stone-400'
                     }`}
                     style={{ height: `${(Math.max(0, average) / highestAverage) * 80}%` }}
                   />

@@ -79,6 +79,8 @@
 }
 
 @theme inline {
+  /* Bars and lines in the charts. */
+  --color-caramel: #b8652f;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);

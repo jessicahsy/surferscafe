@@ -16,6 +16,12 @@ export function dayTitle(date: string) {
   return `${month}/${day}（${'日一二三四五六'[new Date(year, month - 1, day).getDay()]}）`;
 }
 
+/** Takes and gives a month as yyyy-MM. */
+export function monthBefore(month: string) {
+  const [year, monthNumber] = month.split('-').map(Number);
+  return monthNumber === 1 ? `${year - 1}-12` : `${year}-${pad(monthNumber - 1)}`;
+}
+
 /** The months of the given dates, oldest first. */
 export const monthsOf = (dates: Iterable<string>) =>
   [...new Set([...dates].map(date => date.slice(0, 7)))].sort();
@@ -27,11 +33,13 @@ type Props = {
   month: string;
   total: number;
   onMonthChange: (month: string) => void;
+  /** Shown under the total. */
+  action?: ReactNode;
   children: ReactNode;
 };
 
 /** One month at a time, with its total and buttons to the months around it. */
-export function MonthCard({ label, months, month, total, onMonthChange, children }: Props) {
+export function MonthCard({ label, months, month, total, onMonthChange, action, children }: Props) {
   const index = months.indexOf(month);
 
   return (
@@ -52,6 +60,7 @@ export function MonthCard({ label, months, month, total, onMonthChange, children
           <p className="mt-1 text-4xl font-semibold tracking-tight text-stone-900">
             ${total.toLocaleString()}
           </p>
+          {action}
         </div>
         <ArrowButton
           label="下個月"

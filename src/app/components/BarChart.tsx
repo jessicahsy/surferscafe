@@ -9,6 +9,8 @@ export type Bar = {
   value: number | null;
   /** The year before, drawn in gray beside it. Left out where there is nothing to compare. */
   previous?: number | null;
+  /** Splits the bar into colours, from the bottom up. They add up to its value. */
+  parts?: { color: string; value: number }[];
 };
 
 type Props = {
@@ -16,29 +18,34 @@ type Props = {
   /** The key of the bar that stays marked after it is tapped. */
   selected?: string | null;
   onSelect?: (key: string) => void;
+  /** How a value is written above the chart. */
+  format?: (value: number) => string;
+  /** How a value is written beside the gridlines, if shorter. */
+  axisFormat?: (value: number) => string;
 };
 
 export const money = (value: number) => `${value < 0 ? '-' : ''}$${Math.abs(value).toLocaleString()}`;
-const amount = (value: number | null) => (value === null ? '無紀錄' : money(value));
-const describe = ({ value, previous }: Bar) =>
-  previous === undefined ? amount(value) : `${amount(value)}（去年 ${amount(previous)}）`;
 
 /** A clean gap between gridlines, giving two or three above zero. */
-function axisStep(highest: number) {
+export function axisStep(highest: number) {
   if (highest <= 0) return 100;
   const unit = 10 ** Math.floor(Math.log10(highest / 2));
   return [1, 2, 2.5, 5, 10].map(step => step * unit).find(step => step * 3 >= highest)!;
 }
 
 /** Bars rather than a line, because a line would suggest sales on days without any. */
-export function BarChart({ bars, selected = null, onSelect }: Props) {
+export function BarChart({ bars, selected = null, onSelect, format = money, axisFormat = format }: Props) {
+  const amount = (value: number | null) => (value === null ? '無紀錄' : format(value));
+  const describe = ({ value, previous }: Bar) =>
+    previous === undefined ? amount(value) : `${amount(value)}（去年 ${amount(previous)}）`;
+
   const [pointed, setPointed] = useState<number | null>(null);
   const selectedIndex = bars.findIndex(bar => bar.key === selected);
   const active = pointed ?? (selectedIndex >= 0 ? selectedIndex : null);
 
   const values = bars.flatMap(bar => [bar.value ?? 0, bar.previous ?? 0]);
   const compares = bars.some(bar => bar.previous !== undefined);
-  const step = axisStep(Math.max(...values.map(Math.abs)));
+  const step = Math.max(1, axisStep(Math.max(...values.map(Math.abs))));
   const top = Math.max(1, Math.ceil(Math.max(...values) / step)) * step;
   const bottom = Math.min(0, Math.floor(Math.min(...values) / step)) * step;
   const ticks = Array.from({ length: Math.round((top - bottom) / step) + 1 }, (_, i) => bottom + i * step);
@@ -51,6 +58,17 @@ export function BarChart({ bars, selected = null, onSelect }: Props) {
       className={`absolute max-w-6 ${value < 0 ? 'rounded-b-sm' : 'rounded-t-sm'} ${className}`}
       style={{ bottom: `${position(Math.min(0, value))}%`, height: `${size(value)}%` }}
     />
+  );
+
+  const stack = (value: number, parts: NonNullable<Bar['parts']>) => (
+    <span
+      className="absolute inset-x-px mx-auto flex max-w-6 flex-col-reverse gap-px overflow-hidden rounded-t-sm"
+      style={{ bottom: `${position(0)}%`, height: `${size(value)}%` }}
+    >
+      {parts.map(part => (
+        <span key={part.color} style={{ flex: `${part.value} 1 0`, background: part.color }} />
+      ))}
+    </span>
   );
 
   const center = (index: number) => ((index + 0.5) / bars.length) * 100;
@@ -72,7 +90,7 @@ export function BarChart({ bars, selected = null, onSelect }: Props) {
             className="absolute right-0 translate-y-1/2"
             style={{ bottom: `${position(value)}%` }}
           >
-            {money(value)}
+            {axisFormat(value)}
           </span>
         ))}
       </div>
@@ -106,10 +124,12 @@ export function BarChart({ bars, selected = null, onSelect }: Props) {
                 }`}
               >
                 {compares && column(bar.previous ?? 0, 'left-[12%] right-1/2 mr-px ml-auto bg-stone-400')}
-                {column(
-                  bar.value ?? 0,
-                  compares ? 'left-1/2 right-[12%] ml-px bg-sky-700' : 'inset-x-px mx-auto bg-sky-700'
-                )}
+                {bar.parts
+                  ? stack(bar.value ?? 0, bar.parts)
+                  : column(
+                      bar.value ?? 0,
+                      compares ? 'left-1/2 right-[12%] ml-px bg-caramel' : 'inset-x-px mx-auto bg-caramel'
+                    )}
               </button>
             ))}
           </div>

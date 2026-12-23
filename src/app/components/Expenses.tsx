@@ -1,11 +1,15 @@
 import { useState, type FormEvent } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
-import { ArrowLeft, Check, ChevronLeft, ChevronRight, Pencil } from 'lucide-react';
+import { ArrowLeft, ChartColumn, Check, ChevronDown, ChevronLeft, ChevronRight, Pencil } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Mode } from './Inventory';
 import { CodeDialog } from './CodeDialog';
+import { MonthTrend } from './MonthTrend';
 import { BarChart } from './BarChart';
-import { ArrowButton, MonthCard, buttonClass, cardClass, dayTitle, monthsOf, pad } from './MonthCard';
+import { CategoryBar, CategoryToggles } from './CategoryAmounts';
+import { ArrowButton, MonthCard, buttonClass, cardClass, dayTitle, monthBefore, monthsOf, pad } from './MonthCard';
+import { categoryOf, expenseCategories, type ExpenseCategory } from '../expenseCategories';
+import { enterClass } from '../transitions';
 import { scrollTargetClass, useScrollTo } from '../useScrollTo';
 import { changeExpense, type Expense, type SalesHistory } from '../sheets';
 
@@ -19,7 +23,20 @@ type Props = {
   onBack: () => void;
 };
 
-/** Expenses by month, with the tapped month listed below. They can only be changed after pressing 編輯 and entering the code. */
+const LISTED_AT_FIRST = 10;
+
+const UNSORTED_COLOR = '#d6d3d1';
+
+function sumByCategory(expenses: Expense[]) {
+  const sums = new Map<ExpenseCategory, number>();
+  expenses.forEach(({ item, amount }) => {
+    const category = categoryOf(item);
+    sums.set(category, (sums.get(category) ?? 0) + amount);
+  });
+  return sums;
+}
+
+/** One month's total, categories and expenses, or a year with a bar for each month. Expenses can only be changed after pressing 編輯 and entering the code. */
 export function Expenses({ mode, expenses, monthlySums, onChanged, onBack }: Props) {
   const [selected, setSelected] = useState<string | null>(null);
   /** The security code while editing. */
@@ -27,7 +44,14 @@ export function Expenses({ mode, expenses, monthlySums, onChanged, onBack }: Pro
   const editing = code !== null;
   const [askingCode, setAskingCode] = useState(false);
   const [opened, setOpened] = useState<Expense | null>(null);
-  const [listRef, scrollToList] = useScrollTo<HTMLDivElement>();
+  /** Categories taken out of the year view. A month always counts everything. */
+  const [hidden, setHidden] = useState<ExpenseCategory[]>([]);
+  /** Shows the year with a bar for each month, instead of one month. */
+  const [ofYear, setOfYear] = useState(false);
+  const [selectedCategory, setSelectedCategory] = useState<ExpenseCategory | null>(null);
+  /** The month listed in full. */
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [listRef, scrollToList] = useScrollTo<HTMLElement>();
 
   const totals = new Map<string, number>();
   expenses.forEach(({ date, amount }) => {
@@ -52,6 +76,45 @@ export function Expenses({ mode, expenses, monthlySums, onChanged, onBack }: Pro
     .filter(expense => month && expense.date.startsWith(month))
     .sort((a, b) => b.date.localeCompare(a.date));
 
+  const monthByCategory = sumByCategory(shown);
+  /** Kept from month to month, unless a month has none of it. */
+  const category = selectedCategory && monthByCategory.has(selectedCategory) ? selectedCategory : null;
+  const inCategory = (list: Expense[]) =>
+    category ? list.filter(({ item }) => categoryOf(item) === category) : list;
+
+  const logs = inCategory(shown);
+  const listed = expanded === month ? logs : logs.slice(0, LISTED_AT_FIRST);
+
+  const lastMonth = month && monthBefore(month);
+  const lastMonthExpenses = expenses.filter(expense => lastMonth && expense.date.startsWith(lastMonth));
+
+  const inYear = expenses.filter(expense => year && expense.date.startsWith(year));
+  const inYearByCategory = sumByCategory(inYear);
+  const hiddenHere = hidden.filter(category => inYearByCategory.has(category));
+
+  const yearBars = Array.from({ length: 12 }, (_, index) => {
+    const key = `${year}-${pad(index + 1)}`;
+    const total = totals.get(key);
+    const sums = sumByCategory(inYear.filter(({ date }) => date.startsWith(key)));
+    const sorted = sums.size > 0;
+    const parts = sorted
+      ? expenseCategories
+          .filter(category => sums.has(category) && !hidden.includes(category))
+          .map(category => ({ color: category.color, value: sums.get(category)! }))
+      : [{ color: UNSORTED_COLOR, value: total ?? 0 }];
+    return {
+      key,
+      title: `${index + 1}月`,
+      axisLabel: String(index + 1),
+      value: total === undefined ? null : parts.reduce((sum, { value }) => sum + value, 0),
+      parts,
+      /** Has a total, but no expenses to sort into categories. */
+      unsorted: total !== undefined && !sorted,
+    };
+  });
+  const sumOf = (bars: typeof yearBars) => bars.reduce((sum, { value }) => sum + (value ?? 0), 0);
+  const unsortedBars = yearBars.filter(({ unsorted }) => unsorted);
+
   // Older months only have a total, and an older script does not say which row each expense is in.
   const canEdit = shown.some(expense => expense.row);
 
@@ -60,7 +123,7 @@ export function Expenses({ mode, expenses, monthlySums, onChanged, onBack }: Pro
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-2xl font-semibold tracking-tight">支出記錄</h2>
         <div className="flex gap-3">
-          {canEdit && (
+          {canEdit && !ofYear && (
             <button
               type="button"
               onClick={() => (editing ? setCode(null) : setAskingCode(true))}
@@ -74,7 +137,7 @@ export function Expenses({ mode, expenses, monthlySums, onChanged, onBack }: Pro
               {editing ? '完成' : '編輯'}
             </button>
           )}
-          <button type="button" onClick={onBack} className={buttonClass}>
+          <button type="button" onClick={ofYear ? () => setOfYear(false) : onBack} className={buttonClass}>
             <ArrowLeft className="h-4 w-4" />
             返回
           </button>
@@ -83,8 +146,8 @@ export function Expenses({ mode, expenses, monthlySums, onChanged, onBack }: Pro
 
       {!month && <p className="text-stone-500">尚無支出紀錄</p>}
 
-      {month && (
-        <section className={cardClass}>
+      {month && ofYear && (
+        <section key="year" className={`${cardClass} ${enterClass}`}>
           <div className="flex items-center justify-between">
             <ArrowButton
               label="上一年"
@@ -93,7 +156,17 @@ export function Expenses({ mode, expenses, monthlySums, onChanged, onBack }: Pro
             >
               <ChevronLeft className="h-5 w-5" />
             </ArrowButton>
-            <h3 className="text-2xl font-semibold tracking-tight text-stone-900">{year}</h3>
+            <div className="text-center">
+              <h3 className="text-sm font-medium text-stone-500">{year}年支出</h3>
+              <p className="mt-1 text-4xl font-semibold tracking-tight text-stone-900">
+                ${sumOf(yearBars).toLocaleString()}
+              </p>
+              {hiddenHere.length > 0 && (
+                <p className="mt-1 text-sm text-stone-500">
+                  不含{hiddenHere.map(({ name }) => name).join('、')}
+                </p>
+              )}
+            </div>
             <ArrowButton
               label="下一年"
               disabled={!laterMonth}
@@ -103,40 +176,96 @@ export function Expenses({ mode, expenses, monthlySums, onChanged, onBack }: Pro
             </ArrowButton>
           </div>
           <BarChart
-            bars={Array.from({ length: 12 }, (_, index) => {
-              const key = `${year}-${pad(index + 1)}`;
-              return {
-                key,
-                title: `${index + 1}月`,
-                axisLabel: String(index + 1),
-                value: totals.get(key) ?? null,
-              };
-            })}
-            selected={month}
+            bars={yearBars}
             onSelect={key => {
               if (!totals.has(key)) return;
               setSelected(key);
-              scrollToList();
+              setOfYear(false);
             }}
           />
+          <p className="mt-4 text-center text-sm text-stone-500">點一個月份看明細。</p>
+          <div className="mt-6 border-t border-stone-100 pt-4">
+            {inYear.length > 0 && (
+              <CategoryToggles
+                amounts={inYearByCategory}
+                hidden={hidden}
+                onToggle={category =>
+                  // Kept in the order of the list, for the line under the total.
+                  setHidden(
+                    expenseCategories.filter(option => hidden.includes(option) !== (option === category))
+                  )
+                }
+              />
+            )}
+            {unsortedBars.length > 0 && (
+              <div className="flex items-center gap-3 px-2 py-2.5 text-stone-900">
+                <span className="h-3.5 w-3.5 shrink-0 rounded-sm" style={{ background: UNSORTED_COLOR }} />
+                <span className="flex-1">未分類</span>
+                <span className="font-semibold tabular-nums">${sumOf(unsortedBars).toLocaleString()}</span>
+                {/* As wide as the percentage and the eye of the categories. */}
+                <span className="w-[4.5rem]" />
+              </div>
+            )}
+          </div>
         </section>
       )}
 
-      {month && (
-        <div ref={listRef} className={scrollTargetClass}>
+      {month && !ofYear && (
+        <div key="month" className={enterClass}>
           <MonthCard
             label="支出"
             months={months}
             month={month}
             total={totals.get(month) ?? 0}
             onMonthChange={setSelected}
+            action={
+              <button
+                type="button"
+                onClick={() => setOfYear(true)}
+                className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-stone-100 px-4 py-2.5 text-sm font-semibold text-stone-700 transition hover:bg-stone-200"
+              >
+                <ChartColumn className="h-4 w-4" />
+                看全年
+              </button>
+            }
           >
-            {shown.length === 0 && <p className="mt-6 text-center text-stone-500">沒有支出明細</p>}
-            {editing && canEdit && (
-              <p className="mt-6 text-center text-sm font-medium text-stone-700">點一筆支出來修改或刪除</p>
+            {shown.length > 0 && (
+              <div className="mt-6">
+                <CategoryBar
+                  amounts={monthByCategory}
+                  selected={category}
+                  onSelect={setSelectedCategory}
+                />
+                <div className="mt-6 border-t border-stone-100 pt-6">
+                  <MonthTrend
+                    title={`${category?.name ?? ''}累計支出`}
+                    month={month}
+                    entries={logs}
+                    previous={lastMonthExpenses.length > 0 ? inCategory(lastMonthExpenses) : null}
+                  />
+                </div>
+              </div>
             )}
-            <ul className={editing ? 'mt-3 space-y-2' : 'mt-6 divide-y divide-stone-100'}>
-              {shown.map((expense, index) => (
+          </MonthCard>
+        </div>
+      )}
+
+      {month && !ofYear && (
+        <section ref={listRef} className={`${cardClass} ${scrollTargetClass}`}>
+          <h3 className="text-lg font-semibold text-stone-900">
+            {category?.name ?? '明細'}
+            {logs.length > 0 && (
+              <span className="ml-2 text-sm font-medium text-stone-500">{logs.length} 筆</span>
+            )}
+          </h3>
+          {shown.length === 0 && <p className="mt-6 text-center text-stone-500">沒有支出明細</p>}
+          {editing && canEdit && (
+            <p className="mt-4 text-center text-sm font-medium text-stone-700">點一筆修改或刪除</p>
+          )}
+          <ul className={editing ? 'mt-3 space-y-2' : 'mt-3 divide-y divide-stone-100'}>
+            {listed.map((expense, index) => {
+              const category = categoryOf(expense.item);
+              return (
                 <li key={expense.row ?? index}>
                   <button
                     type="button"
@@ -146,17 +275,36 @@ export function Expenses({ mode, expenses, monthlySums, onChanged, onBack }: Pro
                       editing ? 'rounded-2xl border border-stone-300 bg-stone-50 hover:bg-stone-100' : ''
                     }`}
                   >
-                    <span className="w-24 shrink-0 text-sm text-stone-500">{dayTitle(expense.date)}</span>
-                    <span className="min-w-0 flex-1 break-words text-stone-900">{expense.item}</span>
-                    <span className="font-semibold tabular-nums text-stone-900">
+                    <span className="w-20 shrink-0 text-sm text-stone-500 sm:w-24">{dayTitle(expense.date)}</span>
+                    <span className="min-w-0 flex-1">
+                      {/* The highlight says the category. 40 is a quarter of the full colour. */}
+                      <span
+                        className="box-decoration-clone break-words rounded-lg px-2 py-1 text-stone-900"
+                        style={{ background: `${category.color}40` }}
+                      >
+                        {expense.item}
+                      </span>
+                      <span className="sr-only">{category.name}</span>
+                    </span>
+                    <span className="w-16 shrink-0 text-right font-semibold tabular-nums text-stone-900">
                       ${expense.amount.toLocaleString()}
                     </span>
                   </button>
                 </li>
-              ))}
-            </ul>
-          </MonthCard>
-        </div>
+              );
+            })}
+          </ul>
+          {logs.length > LISTED_AT_FIRST && (
+            <button
+              type="button"
+              onClick={() => setExpanded(expanded === month ? null : month)}
+              className={`mt-4 w-full ${buttonClass}`}
+            >
+              {expanded === month ? '顯示較少' : '顯示更多'}
+              <ChevronDown className={`h-4 w-4 ${expanded === month ? 'rotate-180' : ''}`} />
+            </button>
+          )}
+        </section>
       )}
 
       {askingCode && (
@@ -165,6 +313,7 @@ export function Expenses({ mode, expenses, monthlySums, onChanged, onBack }: Pro
           onUnlock={entered => {
             setAskingCode(false);
             setCode(entered);
+            scrollToList();
           }}
           onCancel={() => setAskingCode(false)}
         />
