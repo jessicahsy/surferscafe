@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, ChevronLeft, ChevronRight, FlaskConical, Package, ReceiptText, Table2 } from 'lucide-react';
+import { ArrowLeft, ChartColumn, ChevronLeft, ChevronRight, FlaskConical, Package, ReceiptText, Table2 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Mode } from './Inventory';
 import { Items, type ItemsProps } from './Items';
@@ -8,10 +8,12 @@ import { Expenses } from './Expenses';
 import { CodeDialog } from './CodeDialog';
 import { DailyCalendar } from './DailyCalendar';
 import { ArrowButton, buttonClass, cardClass, monthTitle, monthsOf, pad } from './MonthCard';
+import { SalesAnalysis } from './SalesAnalysis';
+import { SegmentedTabs } from './SegmentedTabs';
 import { TestModeDialog } from './TestMode';
 import { YearTable } from './YearTable';
 import { scrollTargetClass, useScrollTo } from '../useScrollTo';
-import { TabPill, enterClass } from '../transitions';
+import { enterClass } from '../transitions';
 import { fetchHistory, type SalesHistory } from '../sheets';
 
 type Sums = { revenue: number; expense: number };
@@ -112,7 +114,7 @@ type HistoryProps = {
 };
 
 function History({ mode, history, items, onReload, onEnterTest }: HistoryProps) {
-  const [page, setPage] = useState<'history' | 'years' | 'items' | 'expenses'>('history');
+  const [page, setPage] = useState<'history' | 'years' | 'items' | 'expenses' | 'sales'>('history');
   const [measure, setMeasure] = useState(measures[0]);
   const [testStep, setTestStep] = useState<'code' | 'confirm' | null>(null);
 
@@ -151,11 +153,19 @@ function History({ mode, history, items, onReload, onEnterTest }: HistoryProps) 
     );
   }
 
+  if (page === 'sales') {
+    return (
+      <div key={page} className={enterClass}>
+        <SalesAnalysis mode={mode} inventory={items.inventory} onBack={() => setPage('history')} />
+      </div>
+    );
+  }
+
   return (
     <div key={page} className={`mx-auto max-w-3xl space-y-5 px-4 py-8 md:px-6 ${enterClass}`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-2xl font-semibold tracking-tight">營業紀錄</h2>
-        <div className="flex gap-2 sm:gap-3">
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
           {history.months.size > 0 && (
             <button type="button" onClick={() => setPage('years')} className={buttonClass}>
               <Table2 className="hidden h-4 w-4 sm:block" />
@@ -169,6 +179,10 @@ function History({ mode, history, items, onReload, onEnterTest }: HistoryProps) 
           <button type="button" onClick={() => setPage('expenses')} className={buttonClass}>
             <ReceiptText className="hidden h-4 w-4 sm:block" />
             支出記錄
+          </button>
+          <button type="button" onClick={() => setPage('sales')} className={buttonClass}>
+            <ChartColumn className="hidden h-4 w-4 sm:block" />
+            銷售分析
           </button>
         </div>
       </div>
@@ -229,23 +243,11 @@ function AllYears({ months, measure, onMeasureChange, onBack }: AllYearsProps) {
       </div>
 
       <section className={cardClass}>
-        <div className="relative isolate grid grid-cols-3 gap-1 rounded-2xl bg-stone-100 p-1">
-          {measures.map(option => (
-            <button
-              key={option.name}
-              type="button"
-              data-tab={option.name}
-              aria-pressed={option === measure}
-              onClick={() => onMeasureChange(option)}
-              className={`rounded-xl py-3 font-semibold transition ${
-                option === measure ? 'text-white' : 'text-stone-700 hover:bg-stone-200'
-              }`}
-            >
-              <span className="relative z-10">{option.name}</span>
-            </button>
-          ))}
-          <TabPill active={measure.name} className="rounded-xl" />
-        </div>
+        <SegmentedTabs
+          options={measures.map(({ name }) => name)}
+          active={measure.name}
+          onChange={name => onMeasureChange(measures.find(option => option.name === name)!)}
+        />
         <YearTable
           years={yearsOf(months)}
           valueOf={month => valueOf(months, month, measure)}

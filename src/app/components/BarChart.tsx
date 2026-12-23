@@ -16,12 +16,13 @@ type Props = {
   /** The key of the bar that stays marked after it is tapped. */
   selected?: string | null;
   onSelect?: (key: string) => void;
+  /** How a value is written above the chart. */
+  format?: (value: number) => string;
+  /** How a value is written beside the gridlines, if shorter. */
+  axisFormat?: (value: number) => string;
 };
 
 export const money = (value: number) => `${value < 0 ? '-' : ''}$${Math.abs(value).toLocaleString()}`;
-const amount = (value: number | null) => (value === null ? '無紀錄' : money(value));
-const describe = ({ value, previous }: Bar) =>
-  previous === undefined ? amount(value) : `${amount(value)}（去年 ${amount(previous)}）`;
 
 /** A clean gap between gridlines, giving two or three above zero. */
 function axisStep(highest: number) {
@@ -31,14 +32,18 @@ function axisStep(highest: number) {
 }
 
 /** Bars rather than a line, because a line would suggest sales on days without any. */
-export function BarChart({ bars, selected = null, onSelect }: Props) {
+export function BarChart({ bars, selected = null, onSelect, format = money, axisFormat = format }: Props) {
+  const amount = (value: number | null) => (value === null ? '無紀錄' : format(value));
+  const describe = ({ value, previous }: Bar) =>
+    previous === undefined ? amount(value) : `${amount(value)}（去年 ${amount(previous)}）`;
+
   const [pointed, setPointed] = useState<number | null>(null);
   const selectedIndex = bars.findIndex(bar => bar.key === selected);
   const active = pointed ?? (selectedIndex >= 0 ? selectedIndex : null);
 
   const values = bars.flatMap(bar => [bar.value ?? 0, bar.previous ?? 0]);
   const compares = bars.some(bar => bar.previous !== undefined);
-  const step = axisStep(Math.max(...values.map(Math.abs)));
+  const step = Math.max(1, axisStep(Math.max(...values.map(Math.abs))));
   const top = Math.max(1, Math.ceil(Math.max(...values) / step)) * step;
   const bottom = Math.min(0, Math.floor(Math.min(...values) / step)) * step;
   const ticks = Array.from({ length: Math.round((top - bottom) / step) + 1 }, (_, i) => bottom + i * step);
@@ -72,7 +77,7 @@ export function BarChart({ bars, selected = null, onSelect }: Props) {
             className="absolute right-0 translate-y-1/2"
             style={{ bottom: `${position(value)}%` }}
           >
-            {money(value)}
+            {axisFormat(value)}
           </span>
         ))}
       </div>
