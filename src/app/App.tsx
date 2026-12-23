@@ -10,7 +10,8 @@ import { CloseDay } from './components/CloseDay';
 import { ExpenseEntry } from './components/ExpenseEntry';
 import { House, LayoutGrid, ClipboardList, BarChart3, DollarSign } from 'lucide-react';
 
-import { fetchInventory } from './components/Inventory';
+import { TestModeBanner, TestModeFrame } from './components/TestMode';
+import { fetchInventory, type Mode } from './components/Inventory';
 import { getMenuImageUrl } from './images';
 import {
   findUnclosedDays,
@@ -25,8 +26,14 @@ import {
 import { closeDay, logExpense, logOrder, type CloseMode, type MessageDraft } from './sheets';
 
 const STORAGE_KEYS = {
-  orders: 'menu_system_orders_v1',
-  nextOrderNumber: 'menu_system_next_order_number_v1',
+  live: {
+    orders: 'menu_system_orders_v1',
+    nextOrderNumber: 'menu_system_next_order_number_v1',
+  },
+  test: {
+    orders: 'menu_system_test_orders_v1',
+    nextOrderNumber: 'menu_system_test_next_order_number_v1',
+  },
 };
 
 export type MenuCategory = '飲品' | '食品' | '商品';
@@ -92,9 +99,9 @@ function fromStoredOrder(order: StoredOrder): Order {
   };
 }
 
-function readStoredOrders(): Order[] {
+function readStoredOrders(mode: Mode): Order[] {
   try {
-    const raw = localStorage.getItem(STORAGE_KEYS.orders);
+    const raw = localStorage.getItem(STORAGE_KEYS[mode].orders);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as StoredOrder[];
     if (!Array.isArray(parsed)) return [];
@@ -104,9 +111,9 @@ function readStoredOrders(): Order[] {
   }
 }
 
-function readStoredNextOrderNumber(): number {
+function readStoredNextOrderNumber(mode: Mode): number {
   try {
-    const raw = localStorage.getItem(STORAGE_KEYS.nextOrderNumber);
+    const raw = localStorage.getItem(STORAGE_KEYS[mode].nextOrderNumber);
     const value = Number(raw);
     return Number.isFinite(value) && value > 0 ? value : 1;
   } catch {
@@ -115,12 +122,33 @@ function readStoredNextOrderNumber(): number {
 }
 
 export default function App() {
+  // Never saved, so opening or reloading the app always starts in live mode.
+  const [mode, setMode] = useState<Mode>('live');
+
+  return (
+    <>
+      {/* Stays mounted in test mode, so live requests still running can finish properly. */}
+      <Pos mode="live" hidden={mode === 'test'} onModeChange={setMode} />
+      {mode === 'test' && <Pos mode="test" onModeChange={setMode} />}
+      <Toaster position="top-center" richColors />
+    </>
+  );
+}
+
+type PosProps = {
+  mode: Mode;
+  hidden?: boolean;
+  onModeChange: (mode: Mode) => void;
+};
+
+/** The whole register for one mode, with its own sheet, orders and cart. */
+function Pos({ mode, hidden = false, onModeChange }: PosProps) {
   const [currentView, setCurrentView] = useState<View>('home');
   const [cart, setCart] = useState<CartItem[]>([]);
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
-  const [orders, setOrders] = useState<Order[]>(() => readStoredOrders());
+  const [orders, setOrders] = useState<Order[]>(() => readStoredOrders(mode));
   const [nextOrderNumber, setNextOrderNumber] = useState<number>(() =>
-    readStoredNextOrderNumber()
+    readStoredNextOrderNumber(mode)
   );
   const [today, setToday] = useState(() => formatLocalDateKey(new Date()));
   const [closingDate, setClosingDate] = useState<string | null>(null);
@@ -143,19 +171,19 @@ export default function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEYS.orders, JSON.stringify(orders.map(toStoredOrder)));
+      localStorage.setItem(STORAGE_KEYS[mode].orders, JSON.stringify(orders.map(toStoredOrder)));
     } catch (error) {
       console.error('Failed to save orders locally:', error);
     }
-  }, [orders]);
+  }, [mode, orders]);
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEYS.nextOrderNumber, String(nextOrderNumber));
+      localStorage.setItem(STORAGE_KEYS[mode].nextOrderNumber, String(nextOrderNumber));
     } catch (error) {
       console.error('Failed to save next order number locally:', error);
     }
-  }, [nextOrderNumber]);
+  }, [mode, nextOrderNumber]);
 
   const addToCart = (item: MenuItem) => {
     setCart(prev => {
@@ -194,7 +222,7 @@ export default function App() {
     let alive = true;
 
     const loadMenu = async () => {
-      const inventoryRows = await fetchInventory();
+      const inventoryRows = await fetchInventory(mode);
       if (!alive) return;
 
       setMenuItems(
@@ -223,7 +251,7 @@ export default function App() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [mode]);
 
   const createOrder = async (
     paymentSplits: PaymentSplit[],
@@ -263,7 +291,7 @@ export default function App() {
 
   const reportOrderLog = async (order: Order) => {
     try {
-      await logOrder(order);
+      await logOrder(mode, order);
     } catch (error) {
       console.error('Failed to log order:', error);
       toast.error(`訂單 ${order.id} 未能寫入 Google Sheet`);
@@ -304,7 +332,7 @@ export default function App() {
   /** Cancels an order. If it was paid, the sheet gets a matching negative row. */
   const removeOrder = async (order: Order): Promise<boolean> => {
     try {
-      if (!isUnpaid(order)) await logOrder(order, { refund: true });
+      if (!isUnpaid(order)) await logOrder(mode, order, { refund: true });
       setOrders(prev => prev.filter(o => o.id !== order.id));
       toast.success(isUnpaid(order) ? `訂單 ${order.id} 已取消` : `訂單 ${order.id} 已取消並記錄退款`);
       return true;
@@ -332,7 +360,7 @@ export default function App() {
     pendingPayments.current.delete(orderId);
   };
 
-  const closeOrders = async (date: string, newlyPaid: Order[], mode: CloseMode) => {
+  const closeOrders = async (date: string, newlyPaid: Order[], closeMode: CloseMode) => {
     const paidById = new Map(newlyPaid.map(order => [order.id, order]));
     const current = orders.map(order => paidById.get(order.id) ?? order);
 
@@ -344,7 +372,7 @@ export default function App() {
     const closing = current.filter(order => orderDateKey(order) === date && !isUnpaid(order));
     // The same orders always give the same id, so a retry after a lost reply is not added twice.
     const closeId = closing.map(order => `${order.id}@${order.timestamp.getTime()}`).join();
-    const result = await closeDay(date, closeId, summarizeOrders(closing), mode);
+    const result = await closeDay(mode, date, closeId, summarizeOrders(closing), closeMode);
 
     if (result.status !== 'conflict') {
       const remaining = current.filter(order => !closing.includes(order));
@@ -377,15 +405,34 @@ export default function App() {
     setCurrentView('home');
   }, [today, cart.length]);
 
+  // A device left in test mode overnight must not take the next day's real orders.
+  const openedDay = useRef(today);
+  useEffect(() => {
+    if (mode === 'test' && openedDay.current !== today) onModeChange('live');
+  }, [mode, today, onModeChange]);
+
   const pendingOrderCount = useMemo(
     () => orders.filter(order => order.status !== '完成').length,
     [orders]
   );
 
+  if (hidden) return null;
+
   return (
-    <div className="min-h-screen bg-[#f6f1e8] text-stone-900">
+    <div
+      className={`min-h-screen bg-[#f6f1e8] text-stone-900 ${
+        mode === 'test' ? '[--test-banner-height:3.5rem]' : ''
+      }`}
+    >
+      {mode === 'test' && (
+        <>
+          <TestModeFrame />
+          <TestModeBanner onExit={() => onModeChange('live')} />
+        </>
+      )}
+
       {currentView !== 'checkout' && (
-        <header className="sticky top-0 z-50 border-b border-stone-200 bg-[#f6f1e8]/95 backdrop-blur">
+        <header className="sticky top-[var(--test-banner-height,0px)] z-50 border-b border-stone-200 bg-[#f6f1e8]/95 backdrop-blur">
           <div className="mx-auto flex max-w-[1600px] items-center gap-3 px-4 py-3 md:px-6">
             <button
               onClick={() => setCurrentView('home')}
@@ -486,6 +533,7 @@ export default function App() {
       <main className="mx-auto max-w-[1600px]">
         {currentView === 'home' && (
           <Home
+            mode={mode}
             today={today}
             orders={orders}
             unclosedDays={unclosedDays}
@@ -496,7 +544,7 @@ export default function App() {
         )}
 
         {currentView === 'guide' && (
-          <Guide draft={messageDraft} onDraftChange={setMessageDraft} />
+          <Guide mode={mode} draft={messageDraft} onDraftChange={setMessageDraft} />
         )}
 
         {currentView === 'menu' && (
@@ -534,7 +582,7 @@ export default function App() {
         {currentView === 'expense' && (
           <ExpenseEntry
             onSubmit={async (item, amount) => {
-              await logExpense(formatLocalDateKey(new Date()), item, amount);
+              await logExpense(mode, formatLocalDateKey(new Date()), item, amount);
               toast.success('支出已記錄');
               setCurrentView('menu');
             }}
@@ -555,12 +603,10 @@ export default function App() {
         <CloseDay
           date={closingDate}
           orders={orders.filter(order => orderDateKey(order) === closingDate)}
-          onClose={(paid, mode) => closeOrders(closingDate, paid, mode)}
+          onClose={(paid, closeMode) => closeOrders(closingDate, paid, closeMode)}
           onDismiss={() => setClosingDate(null)}
         />
       )}
-
-      <Toaster position="top-center" richColors />
     </div>
   );
 }

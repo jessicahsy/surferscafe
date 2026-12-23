@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react';
 import { AlertTriangle, BookOpen } from 'lucide-react';
 import type { Order } from '../App';
 import { isUnpaid, orderDateKey, summarizeOrders } from '../orderMath';
+import type { Mode } from './Inventory';
 import { LogSummary } from './LogSummary';
 import { fetchLatestLog, type DailyLog } from '../sheets';
 
 type Props = {
+  mode: Mode;
   today: string;
   orders: Order[];
   unclosedDays: string[];
@@ -16,7 +18,15 @@ type Props = {
 
 const money = (value: number) => `$${value.toLocaleString()}`;
 
-export function Home({ today, orders, unclosedDays, onCloseDay, onStart, onOpenGuide }: Props) {
+export function Home({
+  mode,
+  today,
+  orders,
+  unclosedDays,
+  onCloseDay,
+  onStart,
+  onOpenGuide,
+}: Props) {
   const [log, setLog] = useState<DailyLog | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
 
@@ -26,7 +36,7 @@ export function Home({ today, orders, unclosedDays, onCloseDay, onStart, onOpenG
     let alive = true;
     setState('loading');
 
-    fetchLatestLog()
+    fetchLatestLog(mode)
       .then(latest => {
         if (!alive) return;
         setLog(latest);
@@ -40,7 +50,7 @@ export function Home({ today, orders, unclosedDays, onCloseDay, onStart, onOpenG
     return () => {
       alive = false;
     };
-  }, [today, unclosedKey]);
+  }, [mode, today, unclosedKey]);
 
   return (
     <div className="mx-auto max-w-3xl space-y-5 px-4 py-8 md:px-6">
