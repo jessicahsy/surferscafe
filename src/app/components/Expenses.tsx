@@ -24,7 +24,6 @@ type Props = {
 
 const LISTED_AT_FIRST = 10;
 
-/** Lighter than 其他, which is also gray. */
 const UNSORTED_COLOR = '#d6d3d1';
 
 function sumByCategory(expenses: Expense[]) {
