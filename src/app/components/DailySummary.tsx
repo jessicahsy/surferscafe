@@ -80,7 +80,6 @@ export function DailySummary({ orders, onSettleToday }: Props) {
           <div className="col-span-2 h-full">
             <StatCard
               title="咖啡廳營業額"
-              subtext="已付款訂單，不含商品"
               value={`$${summary.total.toLocaleString()}`}
               icon={<Store className="h-5 w-5 text-amber-700" />}
               accent="bg-amber-100"
@@ -91,7 +90,7 @@ export function DailySummary({ orders, onSettleToday }: Props) {
             <StatCard
               title="今日訂單數"
               value={`${summary.orderCount}`}
-              subtext={unpaidCount > 0 ? `已付款，另有 ${unpaidCount} 張未付款` : '已付款'}
+              subtext={unpaidCount > 0 ? `另有 ${unpaidCount} 張未付款` : undefined}
               icon={<ClipboardList className="h-5 w-5 text-stone-700" />}
               accent="bg-stone-100"
             />
@@ -102,7 +101,6 @@ export function DailySummary({ orders, onSettleToday }: Props) {
           <div className="mb-4 flex items-center justify-between">
             <div>
               <p className="text-sm font-medium text-stone-500">付款方式統計</p>
-              <p className="mt-1 text-xs text-stone-400">依今日已付款訂單加總，不含商品</p>
             </div>
             <div className="rounded-2xl bg-stone-100 p-3">
               <CreditCard className="h-5 w-5 text-stone-700" />
