@@ -17,7 +17,7 @@ type Props = {
   onBack: () => void;
 };
 
-/** One month: its revenue, its best sellers, and when it was busy. */
+/** One month's revenue and best sellers, then the busiest weekdays and hours of its year. */
 export function SalesAnalysis({ mode, revenue, inventory, onBack }: Props) {
   const [orders, setOrders] = useState<LoggedOrder[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -79,6 +79,7 @@ const BEST_SELLERS = 5;
 
 /** Orders logged from this hour on were typed in after closing, so their time is not when they were sold. */
 const CLOSING_HOUR = 18;
+const isTimed = ({ hour }: LoggedOrder) => hour !== null && hour < CLOSING_HOUR;
 
 const tabs = [
   { name: categoryNames.d, prefix: 'd-', unit: '杯' },
@@ -104,27 +105,31 @@ function Analysis({ orders, revenue, inventory }: AnalysisProps) {
 
   const monthIndex = months.indexOf(month);
   const year = month.slice(0, 4);
-  const inMonth = (key: string) => orders.filter(order => order.date.startsWith(key));
-  const shown = inMonth(month);
+  /** In a month as yyyy-MM, or a year as yyyy. */
+  const ordersIn = (period: string) => orders.filter(order => order.date.startsWith(period));
 
-  const revenueIn = (key: string) =>
-    [...revenue].filter(([date]) => date.startsWith(key)).map(([date, amount]) => ({ date, amount }));
+  const revenueIn = (period: string) =>
+    [...revenue].filter(([date]) => date.startsWith(period)).map(([date, amount]) => ({ date, amount }));
   const monthRevenue = revenueIn(month);
   const lastMonthRevenue = revenueIn(monthBefore(month));
+  // One month has too few days to compare weekdays or hours.
+  const yearRevenue = revenueIn(year);
+  const yearOrders = ordersIn(year).filter(isTimed);
 
   const names = new Map(inventory.map(item => [item.item_id, item.item_name]));
-  const bestSellers = [...soldByItem(shown)]
+  const bestSellers = [...soldByItem(ordersIn(month))]
     .filter(([id, sold]) => id.startsWith(tab.prefix) && sold > 0)
     .sort((a, b) => b[1] - a[1])
     .slice(0, BEST_SELLERS);
   const highest = bestSellers[0]?.[1] ?? 1;
 
-  // The same hours for every month, so that months can be compared.
-  const isTimed = ({ hour }: LoggedOrder) => hour !== null && hour < CLOSING_HOUR;
-  const allHours = orders.filter(isTimed).map(order => order.hour!);
-  const firstHour = Math.min(...allHours);
-  const hours = Array.from({ length: Math.max(...allHours) - firstHour + 1 }, (_, index) => firstHour + index);
-  const byHour = hours.map(hour => shown.filter(order => isTimed(order) && order.hour === hour));
+  const loggedHours = yearOrders.map(order => order.hour!);
+  const firstHour = Math.min(...loggedHours);
+  const hours = Array.from(
+    { length: Math.max(...loggedHours) - firstHour + 1 },
+    (_, index) => firstHour + index
+  );
+  const byHour = hours.map(hour => yearOrders.filter(order => order.hour === hour));
   const ordersByHour = byHour.map(orderCount);
 
   return (
@@ -197,7 +202,7 @@ function Analysis({ orders, revenue, inventory }: AnalysisProps) {
                         key,
                         title: `${index + 1}月`,
                         axisLabel: String(index + 1),
-                        value: months.includes(key) ? soldByItem(inMonth(key)).get(id) ?? 0 : null,
+                        value: months.includes(key) ? soldByItem(ordersIn(key)).get(id) ?? 0 : null,
                       };
                     })}
                     format={value => `${count(value)}${tab.unit}`}
@@ -209,11 +214,32 @@ function Analysis({ orders, revenue, inventory }: AnalysisProps) {
             ))}
           </ol>
         </section>
+      </div>
+
+      <h3 className="pt-4 text-2xl font-semibold tracking-tight text-stone-900">{year}年</h3>
+
+      <div className="grid gap-5 md:grid-cols-2">
+        <section className={`min-w-0 ${cardClass}`}>
+          <h3 className="text-lg font-semibold text-stone-900">平均每日收入</h3>
+          <BarChart
+            bars={weekdays.map((weekday, index) => {
+              const amounts = yearRevenue
+                .filter(({ date }) => weekdayOf(date) === index)
+                .map(({ amount }) => amount);
+              return {
+                key: weekday,
+                title: `星期${weekday}`,
+                axisLabel: weekday,
+                value: amounts.length > 0 ? Math.round(sum(amounts) / amounts.length) : null,
+              };
+            })}
+          />
+        </section>
 
         <section className={`min-w-0 ${cardClass}`}>
-          {ordersByHour.some(orderTotal => orderTotal > 0) ? (
+          {yearOrders.length > 0 ? (
             <LineChart
-              key={month}
+              key={year}
               title="繁忙時段"
               lines={[
                 { name: '訂單', color: '#1c1917', values: ordersByHour },
@@ -230,23 +256,6 @@ function Analysis({ orders, revenue, inventory }: AnalysisProps) {
               <p className="mt-6 text-center text-stone-500">無紀錄</p>
             </>
           )}
-        </section>
-
-        <section className={`min-w-0 ${cardClass}`}>
-          <h3 className="text-lg font-semibold text-stone-900">平均每日收入</h3>
-          <BarChart
-            bars={weekdays.map((weekday, index) => {
-              const amounts = monthRevenue
-                .filter(({ date }) => weekdayOf(date) === index)
-                .map(({ amount }) => amount);
-              return {
-                key: weekday,
-                title: `星期${weekday}`,
-                axisLabel: weekday,
-                value: amounts.length > 0 ? Math.round(sum(amounts) / amounts.length) : null,
-              };
-            })}
-          />
         </section>
       </div>
     </>
