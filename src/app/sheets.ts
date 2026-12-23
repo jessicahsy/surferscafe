@@ -13,6 +13,8 @@ export type DailyLog = {
   settled_at: string;
 };
 
+export type MessageDraft = { id: string; subject: string; message: string };
+
 export type CloseMode = 'check' | 'combine' | 'overwrite';
 
 export type CloseResult =
@@ -70,6 +72,16 @@ export async function logOrder(order: Order, { refund = false } = {}) {
 
 export async function logExpense(date: string, item: string, amount: number) {
   await postToSheets({ action: 'logExpense', date, item, amount });
+}
+
+/** Resending a draft with the same id never emails it twice. */
+export async function sendMessage({ id, subject, message }: MessageDraft) {
+  return postToSheets<{ status: 'sent' | 'limit' }>({
+    action: 'sendMessage',
+    messageId: id,
+    subject,
+    message,
+  });
 }
 
 /**

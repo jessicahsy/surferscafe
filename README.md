@@ -13,6 +13,7 @@ SurfersCafe is a point-of-sale style ordering interface for a café menu. It sup
 - Daily summary and settlement view. Every paid order counts; merchandise (`商品`) is in neither revenue nor payments
 - Opening page with the latest daily log and a warning for days that were never closed
 - Guide for new helpers (`小幫手上手指南`), opened from the opening page. Update `Guide.tsx` when a button it names changes
+- Message form (`留言箱`) at the end of the guide. The Apps Script emails each message to the address in its `MESSAGE_EMAIL` script property, at most 20 a day. Keep the address out of this public repository
 - Local persistence using `localStorage`
 
 ## Tech stack
