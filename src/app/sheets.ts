@@ -1,6 +1,6 @@
 import type { Order } from './App';
 import { SHEETS_WEBAPP_URL } from './components/Inventory';
-import { cafePayments, orderDateKey, type DaySummary } from './orderMath';
+import { cafePayments, formatLocalDateKey, orderDateKey, type DaySummary } from './orderMath';
 
 export type DailyLog = {
   date: string;
@@ -94,4 +94,22 @@ export async function closeDay(
     jkoAmount: summary.payments['街口支付'],
     cardAmount: summary.payments['刷卡'],
   });
+}
+
+function toDateKey(value: string) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? value : formatLocalDateKey(parsed);
+}
+
+export async function fetchLatestLog(): Promise<DailyLog | null> {
+  const res = await fetch(`${SHEETS_WEBAPP_URL}?action=daily_summary`, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+  const rows = await res.json();
+  if (!Array.isArray(rows)) throw new Error('Unexpected response');
+
+  return (rows as DailyLog[])
+    .map(row => ({ ...row, date: toDateKey(row.date) }))
+    .reduce<DailyLog | null>((latest, row) => (!latest || row.date >= latest.date ? row : latest), null);
 }

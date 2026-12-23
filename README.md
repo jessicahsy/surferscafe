@@ -11,6 +11,7 @@ SurfersCafe is a point-of-sale style ordering interface for a café menu. It sup
 - Pending orders displayed as `待付款` until payment is completed
 - Active order management and memo editing
 - Daily summary and settlement view. Every paid order counts; merchandise (`商品`) is in neither revenue nor payments
+- Opening page with the latest daily log and a warning for days that were never closed
 - Local persistence using `localStorage`
 
 ## Tech stack
