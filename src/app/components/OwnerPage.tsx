@@ -73,7 +73,7 @@ function CodeForm({ mode, onUnlock }: { mode: Mode; onUnlock: (logs: DailyLog[])
   return (
     <form onSubmit={submit} className="mx-auto max-w-md px-4 py-8 md:px-6">
       <div className="rounded-[28px] border border-stone-200 bg-white p-6 shadow-sm">
-        <h2 className="text-2xl font-semibold tracking-tight">老闆專區</h2>
+        <h2 className="text-2xl font-semibold tracking-tight">營業紀錄</h2>
         <label htmlFor="owner-code" className="mt-4 block text-sm font-medium text-stone-500">
           安全碼
         </label>
@@ -133,7 +133,7 @@ function History({ logs, onEnterTest }: HistoryProps) {
   return (
     <div className="mx-auto max-w-3xl space-y-5 px-4 py-8 md:px-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-2xl font-semibold tracking-tight">老闆專區</h2>
+        <h2 className="text-2xl font-semibold tracking-tight">營業紀錄</h2>
         <div className="flex gap-1 rounded-2xl border border-stone-200 bg-white p-1">
           {granularities.map(([value, label]) => (
             <button

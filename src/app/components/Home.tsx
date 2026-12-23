@@ -73,7 +73,7 @@ export function Home({
             className="flex items-center gap-2 rounded-2xl border border-stone-200 bg-white px-4 py-3 text-sm font-semibold text-stone-700 transition hover:bg-stone-100"
           >
             <ChartNoAxesColumn className="h-4 w-4" />
-            老闆專區
+            營業紀錄
           </button>
         </div>
       </div>

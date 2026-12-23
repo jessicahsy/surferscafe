@@ -14,7 +14,7 @@ SurfersCafe is a point-of-sale style ordering interface for a café menu. It sup
 - Opening page with the latest daily log and a warning for days that were never closed
 - Guide for new helpers (`小幫手上手指南`), opened from the opening page. Update `Guide.tsx` when a button it names changes
 - Message form (`留言箱`) at the end of the guide. The Apps Script emails each message to the address in its `MESSAGE_EMAIL` script property, at most 20 a day. Keep the address out of this public repository
-- Owner page (`老闆專區`), opened from the opening page with a security code. The Apps Script checks the code against its `OWNER_CODE` script property before it returns any history, and locks for an hour after 5 wrong codes. Keep the code out of this public repository. The page shows revenue by day, week, month or year as a bar chart, with the logs below, from the `daily_summary` tab. A day that was never closed has no log, so it is not in the totals
+- Owner page (`營業紀錄`), opened from the opening page with a security code. The Apps Script checks the code against its `OWNER_CODE` script property before it returns any history, and locks for an hour after 5 wrong codes. Keep the code out of this public repository. The page shows revenue by day, week, month or year as a bar chart, with the logs below, from the `daily_summary` tab. A day that was never closed has no log, so it is not in the totals
 - Local persistence using `localStorage`
 - Test mode (`測試模式`), opened from the bottom of the owner page. Everything then reads from and writes to TEST Cafe, a copy of the live sheet, and orders and order numbers on the device are kept apart from the live ones. The app returns to live mode when it is reopened or reloaded, or when a new day starts
 
