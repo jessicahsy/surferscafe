@@ -3,6 +3,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { ArrowLeft, Check, ChevronLeft, ChevronRight, Pencil } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Mode } from './Inventory';
+import { CodeDialog } from './CodeDialog';
 import { BarChart } from './BarChart';
 import { ArrowButton, MonthCard, buttonClass, cardClass, dayTitle, monthsOf, pad } from './MonthCard';
 import { scrollTargetClass, useScrollTo } from '../useScrollTo';
@@ -18,10 +19,11 @@ type Props = {
   onBack: () => void;
 };
 
-/** Expenses by month, with the tapped month listed below. They can only be changed after pressing 編輯. */
+/** Expenses by month, with the tapped month listed below. They can only be changed after pressing 編輯 and entering the code. */
 export function Expenses({ mode, expenses, monthlySums, onChanged, onBack }: Props) {
   const [selected, setSelected] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  const [askingCode, setAskingCode] = useState(false);
   const [opened, setOpened] = useState<Expense | null>(null);
   const [listRef, scrollToList] = useScrollTo<HTMLDivElement>();
 
@@ -59,7 +61,7 @@ export function Expenses({ mode, expenses, monthlySums, onChanged, onBack }: Pro
           {canEdit && (
             <button
               type="button"
-              onClick={() => setEditing(prev => !prev)}
+              onClick={() => (editing ? setEditing(false) : setAskingCode(true))}
               className={
                 editing
                   ? 'flex items-center gap-2 rounded-2xl bg-stone-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-stone-800'
@@ -153,6 +155,16 @@ export function Expenses({ mode, expenses, monthlySums, onChanged, onBack }: Pro
             </ul>
           </MonthCard>
         </div>
+      )}
+
+      {askingCode && (
+        <CodeDialog
+          onUnlock={() => {
+            setAskingCode(false);
+            setEditing(true);
+          }}
+          onCancel={() => setAskingCode(false)}
+        />
       )}
 
       {opened && (

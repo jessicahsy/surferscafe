@@ -2,6 +2,7 @@ import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { ArrowLeft, Check, ImageIcon, Pencil, Plus } from 'lucide-react';
 import { toast } from 'sonner';
+import { CodeDialog } from './CodeDialog';
 import { fieldClass } from './Expenses';
 import { categoryNames, type InventoryCategory, type InventoryItem, type Mode } from './Inventory';
 import { buttonClass, cardClass } from './MonthCard';
@@ -23,9 +24,11 @@ const categories = Object.keys(categoryNames) as InventoryCategory[];
 /** The price of 其他 is typed for each order. */
 const hasOwnPrice = (item: InventoryItem) => !item.item_id.endsWith('-other');
 
-/** Every item on the menu, with the ones no longer sold at the bottom. */
+/** Every item on the menu, with the ones no longer sold at the bottom. Changing or adding one asks for the code. */
 export function Items({ mode, inventory, onReload, onSaved, onBack }: ItemsProps) {
   const [editing, setEditing] = useState(false);
+  /** What to open once the code is entered. */
+  const [locked, setLocked] = useState<'edit' | 'new' | null>(null);
   const [opened, setOpened] = useState<InventoryItem | 'new' | null>(null);
 
   const reload = () => {
@@ -63,11 +66,11 @@ export function Items({ mode, inventory, onReload, onSaved, onBack }: ItemsProps
             </button>
           ) : (
             <>
-              <button type="button" onClick={() => setOpened('new')} className={buttonClass}>
+              <button type="button" onClick={() => setLocked('new')} className={buttonClass}>
                 <Plus className="h-4 w-4" />
                 新增
               </button>
-              <button type="button" onClick={() => setEditing(true)} className={buttonClass}>
+              <button type="button" onClick={() => setLocked('edit')} className={buttonClass}>
                 <Pencil className="h-4 w-4" />
                 編輯
               </button>
@@ -108,6 +111,17 @@ export function Items({ mode, inventory, onReload, onSaved, onBack }: ItemsProps
           </ul>
         </section>
       ))}
+
+      {locked && (
+        <CodeDialog
+          onUnlock={() => {
+            if (locked === 'edit') setEditing(true);
+            else setOpened('new');
+            setLocked(null);
+          }}
+          onCancel={() => setLocked(null)}
+        />
+      )}
 
       {opened && (
         <ItemDialog
