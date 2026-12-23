@@ -6,6 +6,15 @@
  * Helper messages are emailed to the address in the script property MESSAGE_EMAIL
  * (Project Settings > Script properties). This file is public, so never write it here.
  */
+/**
+12-22-26:
+- overwrite/duplicate
+- message inbox
+- history view
+
+12-23-26
+- inventory edit
+ */
 const SHEET_NAMES = {
   inventory: 'inventory',
   inventoryChanges: 'inventory_changes',
