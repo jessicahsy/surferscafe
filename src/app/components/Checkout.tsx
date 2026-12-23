@@ -88,7 +88,7 @@ export function Checkout({ cart, updateQuantity, onConfirm, onCancel }: Props) {
       return Number(splits[0].amount) === total;
     }
 
-    return total === 0 ? true : sumSplits === total;
+    return sumSplits === total;
   }, [cart.length, splits, sumSplits, total]);
 
   const availableMethods = paymentMethods.filter(
@@ -384,7 +384,7 @@ export function Checkout({ cart, updateQuantity, onConfirm, onCancel }: Props) {
 
               {splits.length > 1 &&
                 splits.map((split, index) => {
-                  const hasError = !isBalanced && total > 0;
+                  const hasError = !isBalanced;
 
                   return (
                     <div

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Toaster, toast } from 'sonner';
 import { Menu } from './components/Menu';
 import { Checkout } from './components/Checkout';
@@ -305,16 +305,21 @@ export default function App() {
     setOrders(prev => prev.filter(order => order.id !== orderId));
   };
 
+  // Guards against a second tap while the first request is still running.
+  const pendingPayments = useRef(new Set<string>());
+
   const updateOrderPaymentMethod = async (
     orderId: string,
     method: PaidMethod
   ) => {
     const order = orders.find(o => o.id === orderId);
-    if (!order || !isUnpaid(order)) return;
+    if (!order || !isUnpaid(order) || pendingPayments.current.has(orderId)) return;
+    pendingPayments.current.add(orderId);
 
     const paid = payOrder(order, method);
     setOrders(prev => prev.map(o => (o.id === orderId ? paid : o)));
     await reportOrderLog(paid);
+    pendingPayments.current.delete(orderId);
   };
 
   const settleToday = async () => {
