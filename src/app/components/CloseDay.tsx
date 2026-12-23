@@ -10,6 +10,7 @@ import {
   type DaySummary,
   type PaidMethod,
 } from '../orderMath';
+import { LogSummary } from './LogSummary';
 import type { CloseMode, CloseResult, DailyLog } from '../sheets';
 
 type Props = {
@@ -24,17 +25,6 @@ const KEEP = '保留未付款';
 
 const money = (value: number) => `$${value.toLocaleString()}`;
 
-function toRows(log: DailyLog): [string, string][] {
-  return [
-    ['訂單數', String(log.orders_count)],
-    ['營業額', money(log.revenue)],
-    ['現金', money(log.cash_amount)],
-    ['LINE Pay', money(log.line_amount)],
-    ['街口支付', money(log.jko_amount)],
-    ['刷卡', money(log.card_amount)],
-  ];
-}
-
 function toLog(date: string, summary: DaySummary): DailyLog {
   return {
     date,
@@ -46,33 +36,6 @@ function toLog(date: string, summary: DaySummary): DailyLog {
     card_amount: summary.payments['刷卡'],
     settled_at: '',
   };
-}
-
-function LogTable({ logs }: { logs: { title: string; log: DailyLog }[] }) {
-  return (
-    <table className="w-full text-sm text-stone-700">
-      <thead>
-        <tr className="text-stone-500">
-          <th />
-          {logs.map(({ title }) => (
-            <th key={title} className="py-1 text-right font-medium">{title}</th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {toRows(logs[0].log).map(([label], index) => (
-          <tr key={label} className="border-t border-stone-100">
-            <td className="py-2">{label}</td>
-            {logs.map(({ title, log }) => (
-              <td key={title} className="py-2 text-right font-semibold text-stone-900">
-                {toRows(log)[index][1]}
-              </td>
-            ))}
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
 }
 
 export function CloseDay({ date, orders, onClose, onDismiss }: Props) {
@@ -141,7 +104,7 @@ export function CloseDay({ date, orders, onClose, onDismiss }: Props) {
           <p className="mt-1 text-sm text-stone-500">{date}</p>
 
           <div className="mt-4 space-y-4">
-            {saved && <LogTable logs={[{ title: '已儲存', log: saved }]} />}
+            {saved && <LogSummary logs={[{ title: '營業額', log: saved }]} />}
 
             {!saved && existing && (
               <>
@@ -152,10 +115,10 @@ export function CloseDay({ date, orders, onClose, onDismiss }: Props) {
                   {existing.settled_at && `上次結算時間 ${existing.settled_at}。`}
                   要將這次的訂單加入原紀錄，還是取代原紀錄？
                 </p>
-                <LogTable
+                <LogSummary
                   logs={[
-                    { title: '原紀錄', log: existing },
-                    { title: '這次', log: toLog(date, summary) },
+                    { title: '原紀錄營業額', log: existing },
+                    { title: '這次營業額', log: toLog(date, summary) },
                   ]}
                 />
               </>
@@ -203,7 +166,7 @@ export function CloseDay({ date, orders, onClose, onDismiss }: Props) {
                   </div>
                 )}
 
-                <LogTable logs={[{ title: '這次結算', log: toLog(date, summary) }]} />
+                <LogSummary logs={[{ title: '營業額', log: toLog(date, summary) }]} />
               </>
             )}
 
