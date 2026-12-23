@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, BookOpen } from 'lucide-react';
+import { AlertTriangle, BookOpen, ChartNoAxesColumn } from 'lucide-react';
 import type { Order } from '../App';
 import { isUnpaid, orderDateKey, summarizeOrders } from '../orderMath';
 import type { Mode } from './Inventory';
@@ -14,6 +14,7 @@ type Props = {
   onCloseDay: (date: string) => void;
   onStart: () => void;
   onOpenGuide: () => void;
+  onOpenOwner: () => void;
 };
 
 const money = (value: number) => `$${value.toLocaleString()}`;
@@ -26,6 +27,7 @@ export function Home({
   onCloseDay,
   onStart,
   onOpenGuide,
+  onOpenOwner,
 }: Props) {
   const [log, setLog] = useState<DailyLog | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
@@ -56,14 +58,24 @@ export function Home({
     <div className="mx-auto max-w-3xl space-y-5 px-4 py-8 md:px-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-2xl font-semibold tracking-tight">今日 {today}</h2>
-        <button
-          type="button"
-          onClick={onOpenGuide}
-          className="flex items-center gap-2 rounded-2xl border border-stone-200 bg-white px-4 py-3 text-sm font-semibold text-stone-700 transition hover:bg-stone-100"
-        >
-          <BookOpen className="h-4 w-4" />
-          小幫手上手指南
-        </button>
+        <div className="flex flex-wrap gap-3">
+          <button
+            type="button"
+            onClick={onOpenGuide}
+            className="flex items-center gap-2 rounded-2xl border border-stone-200 bg-white px-4 py-3 text-sm font-semibold text-stone-700 transition hover:bg-stone-100"
+          >
+            <BookOpen className="h-4 w-4" />
+            小幫手上手指南
+          </button>
+          <button
+            type="button"
+            onClick={onOpenOwner}
+            className="flex items-center gap-2 rounded-2xl border border-stone-200 bg-white px-4 py-3 text-sm font-semibold text-stone-700 transition hover:bg-stone-100"
+          >
+            <ChartNoAxesColumn className="h-4 w-4" />
+            老闆專區
+          </button>
+        </div>
       </div>
 
       {unclosedDays.map(date => {

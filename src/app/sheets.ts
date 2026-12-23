@@ -121,14 +121,71 @@ function toDateKey(value: string) {
   return Number.isNaN(parsed.getTime()) ? value : formatLocalDateKey(parsed);
 }
 
+const AMOUNT_FIELDS = [
+  'orders_count',
+  'revenue',
+  'cash_amount',
+  'line_amount',
+  'jko_amount',
+  'card_amount',
+] as const;
+
+/** Adds the logs up under the given date, which can also be a month. */
+function addLogs(date: string, logs: DailyLog[]): DailyLog {
+  const total = { ...logs[logs.length - 1], date };
+  AMOUNT_FIELDS.forEach(field => {
+    total[field] = logs.reduce((sum, log) => sum + log[field], 0);
+  });
+  return total;
+}
+
+function groupLogs(logs: DailyLog[], keyOf: (log: DailyLog) => string) {
+  const groups = new Map<string, DailyLog[]>();
+  logs.forEach(log => {
+    const key = keyOf(log);
+    groups.set(key, [...(groups.get(key) ?? []), log]);
+  });
+  return [...groups].sort(([a], [b]) => b.localeCompare(a));
+}
+
+/**
+ * One log per day, newest first. Some past days have more than one row, which count
+ * as a single log, as they do in the Apps Script.
+ */
+function toDailyLogs(rows: unknown): DailyLog[] {
+  if (!Array.isArray(rows)) throw new Error('Unexpected response');
+
+  const logs = (rows as DailyLog[])
+    .map(row => ({ ...row, date: toDateKey(row.date) }))
+    .filter(row => /^\d{4}-\d{2}-\d{2}$/.test(row.date));
+
+  return groupLogs(logs, log => log.date).map(([date, sameDay]) => addLogs(date, sameDay));
+}
+
 export async function fetchLatestLog(mode: Mode): Promise<DailyLog | null> {
   const res = await fetch(`${webAppUrl(mode)}?action=daily_summary`, { cache: 'no-store' });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
-  const rows = await res.json();
-  if (!Array.isArray(rows)) throw new Error('Unexpected response');
+  return toDailyLogs(await res.json())[0] ?? null;
+}
 
-  return (rows as DailyLog[])
-    .map(row => ({ ...row, date: toDateKey(row.date) }))
-    .reduce<DailyLog | null>((latest, row) => (!latest || row.date >= latest.date ? row : latest), null);
+export type OwnerResult =
+  | { status: 'ok'; logs: DailyLog[] }
+  | { status: 'wrong' | 'locked' | 'not_set' };
+
+/** The Apps Script checks the code, so the history never leaves the sheet without it. */
+export async function fetchOwnerLogs(mode: Mode, code: string): Promise<OwnerResult> {
+  const result = await postToSheets<OwnerResult>(mode, { action: 'ownerLogs', code });
+  return result.status === 'ok' ? { ...result, logs: toDailyLogs(result.logs) } : result;
+}
+
+export type MonthlyLog = { month: string; total: DailyLog; days: DailyLog[] };
+
+/** Newest month first, with its days in the order given. */
+export function groupByMonth(logs: DailyLog[]): MonthlyLog[] {
+  return groupLogs(logs, log => log.date.slice(0, 7)).map(([month, days]) => ({
+    month,
+    total: addLogs(month, days),
+    days,
+  }));
 }

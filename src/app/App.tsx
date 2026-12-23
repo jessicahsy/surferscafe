@@ -6,6 +6,7 @@ import { ActiveOrders } from './components/ActiveOrders';
 import { DailySummary } from './components/DailySummary';
 import { Home } from './components/Home';
 import { Guide } from './components/Guide';
+import { OwnerPage } from './components/OwnerPage';
 import { CloseDay } from './components/CloseDay';
 import { ExpenseEntry } from './components/ExpenseEntry';
 import { House, LayoutGrid, ClipboardList, BarChart3, DollarSign } from 'lucide-react';
@@ -79,7 +80,7 @@ export type Order = {
 };
 
 
-type View = 'home' | 'guide' | 'menu' | 'checkout' | 'orders' | 'summary' | 'expense';
+type View = 'home' | 'guide' | 'owner' | 'menu' | 'checkout' | 'orders' | 'summary' | 'expense';
 
 type StoredOrder = Omit<Order, 'timestamp'> & {
   timestamp: string;
@@ -540,11 +541,22 @@ function Pos({ mode, hidden = false, onModeChange }: PosProps) {
             onCloseDay={setClosingDate}
             onStart={() => setCurrentView('menu')}
             onOpenGuide={() => setCurrentView('guide')}
+            onOpenOwner={() => setCurrentView('owner')}
           />
         )}
 
         {currentView === 'guide' && (
           <Guide mode={mode} draft={messageDraft} onDraftChange={setMessageDraft} />
+        )}
+
+        {currentView === 'owner' && (
+          <OwnerPage
+            mode={mode}
+            onEnterTest={() => {
+              setCurrentView('home');
+              onModeChange('test');
+            }}
+          />
         )}
 
         {currentView === 'menu' && (

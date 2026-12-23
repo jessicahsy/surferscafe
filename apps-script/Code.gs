@@ -4,7 +4,8 @@
  * Deploy > Manage deployments > Edit > New version, so the web app URL stays the same.
  *
  * Helper messages are emailed to the address in the script property MESSAGE_EMAIL
- * (Project Settings > Script properties). This file is public, so never write it here.
+ * (Project Settings > Script properties). The owner page opens with the code in the script
+ * property OWNER_CODE. This file is public, so never write either of them here.
  */
 const SHEET_NAMES = {
   inventory: 'inventory',
@@ -27,13 +28,16 @@ const MAX_MESSAGES_PER_DAY = 20;
 const MAX_SUBJECT_LENGTH = 100;
 const MAX_MESSAGE_LENGTH = 2000;
 
+// The script cannot tell devices apart, so a lock applies to everyone.
+const MAX_WRONG_CODES = 5;
+const CODE_LOCK_MS = 60 * 60 * 1000;
+
+/** Anyone can call this without a code, so it must never return the sales history. */
 function doGet(e) {
   const action = (e && e.parameter && e.parameter.action) ? e.parameter.action : 'inventory';
 
   if (action === 'inventory') return jsonResponse(getInventory());
-  if (action === 'orders') return jsonResponse(getOrders());
-  if (action === 'daily_summary') return jsonResponse(getDailySummary());
-  if (action === 'expense') return jsonResponse(getExpenses());
+  if (action === 'daily_summary') return jsonResponse(getLatestLog());
 
   return jsonResponse({ error: 'Unknown action' });
 }
@@ -49,6 +53,7 @@ function doPost(e) {
     if (action === 'logOrder') return jsonResponse({ ok: true, result: logOrder(body) });
     if (action === 'closeDay') return jsonResponse({ ok: true, result: closeDay(body) });
     if (action === 'logExpense') return jsonResponse({ ok: true, result: logExpense(body) });
+    if (action === 'ownerLogs') return jsonResponse({ ok: true, result: ownerLogs(body) });
     if (action === 'sendMessage') return jsonResponse({ ok: true, result: sendMessage(body) });
 
     // Devices still showing the old page. It clears its orders whatever the answer, so
@@ -76,27 +81,47 @@ function getInventory() {
   }));
 }
 
-function getOrders() {
-  return readRows_(SHEET_NAMES.orders).map(order => ({
-    order_id: String(order.order_id || '').trim(),
-    date: toDateKey_(order.date),
-    time: String(order.time || '').trim(),
-    items: safeParseJson_(order.items, []),
-    total: Number(order.total || 0),
-    payment_methods: safeParseJson_(order.payment_methods, []),
-  }));
+/** The rows of the latest logged day only, for the opening page. */
+function getLatestLog() {
+  const logs = readRows_(SHEET_NAMES.dailySummary).map(toDailyLog_).filter(log => isDateKey_(log.date));
+  const latest = logs.reduce((date, log) => (log.date > date ? log.date : date), '');
+  return logs.filter(log => log.date === latest);
 }
 
-function getDailySummary() {
-  return readRows_(SHEET_NAMES.dailySummary).map(toDailyLog_);
+/** Every daily log, for the owner page. Nothing is returned without the right code. */
+function ownerLogs(body) {
+  const status = checkOwnerCode_(String(body.code || '').trim());
+  if (status !== 'ok') return { status };
+  return { status, logs: readRows_(SHEET_NAMES.dailySummary).map(toDailyLog_) };
 }
 
-function getExpenses() {
-  return readRows_(SHEET_NAMES.expense).map(row => ({
-    date: toDateKey_(row.date),
-    amount: Number(row.amount || 0),
-    item: String(row.item || '').trim(),
-  }));
+function checkOwnerCode_(code) {
+  // Locked so that guesses sent at the same time are all counted.
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+
+  try {
+    const properties = PropertiesService.getScriptProperties();
+    const expected = String(properties.getProperty('OWNER_CODE') || '').trim();
+    if (!expected) return 'not_set';
+
+    const attempts = safeParseJson_(properties.getProperty('wrongCodes'), { count: 0, lockedUntil: 0 });
+    if (Date.now() < attempts.lockedUntil) return 'locked';
+
+    if (code === expected) {
+      properties.deleteProperty('wrongCodes');
+      return 'ok';
+    }
+
+    const count = attempts.count + 1;
+    const locked = count >= MAX_WRONG_CODES;
+    properties.setProperty('wrongCodes', JSON.stringify(
+      locked ? { count: 0, lockedUntil: Date.now() + CODE_LOCK_MS } : { count, lockedUntil: 0 }
+    ));
+    return locked ? 'locked' : 'wrong';
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 /** A refund arrives as the same order with a negative total and negative payments. */
