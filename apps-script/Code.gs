@@ -2,6 +2,9 @@
  * Google Apps Script behind the POS. This file is the source copy: after changing it,
  * paste it into the sheet's Extensions > Apps Script editor, then use
  * Deploy > Manage deployments > Edit > New version, so the web app URL stays the same.
+ *
+ * Helper messages are emailed to the address in the script property MESSAGE_EMAIL
+ * (Project Settings > Script properties). This file is public, so never write it here.
  */
 const SHEET_NAMES = {
   inventory: 'inventory',
@@ -18,6 +21,11 @@ const SUMMARY_FIELDS = [
   'jko_amount',
   'card_amount',
 ];
+
+// Anyone can reach the web app URL, so this caps how much mail it can send.
+const MAX_MESSAGES_PER_DAY = 20;
+const MAX_SUBJECT_LENGTH = 100;
+const MAX_MESSAGE_LENGTH = 2000;
 
 function doGet(e) {
   const action = (e && e.parameter && e.parameter.action) ? e.parameter.action : 'inventory';
@@ -41,6 +49,7 @@ function doPost(e) {
     if (action === 'logOrder') return jsonResponse({ ok: true, result: logOrder(body) });
     if (action === 'closeDay') return jsonResponse({ ok: true, result: closeDay(body) });
     if (action === 'logExpense') return jsonResponse({ ok: true, result: logExpense(body) });
+    if (action === 'sendMessage') return jsonResponse({ ok: true, result: sendMessage(body) });
 
     // Devices still showing the old page. It clears its orders whatever the answer, so
     // this has to keep saving: today's date, replacing any earlier log, as before.
@@ -127,6 +136,58 @@ function logExpense(body) {
   sheet.appendRow([date, amount, item]);
 
   return { date, amount, item };
+}
+
+/** Emails a helper's message. The recipient never comes from the request. */
+function sendMessage(body) {
+  const id = String(body.messageId || '');
+  const subject = String(body.subject || '').replace(/\s+/g, ' ').trim();
+  const message = String(body.message || '').trim();
+
+  if (!id || id.length > 64) throw new Error('Invalid message id');
+  if (!subject || subject.length > MAX_SUBJECT_LENGTH) throw new Error('Invalid message subject');
+  if (!message || message.length > MAX_MESSAGE_LENGTH) throw new Error('Invalid message');
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+
+  try {
+    const properties = PropertiesService.getScriptProperties();
+    const today = formatDate_(new Date(), 'yyyy-MM-dd');
+    const stored = safeParseJson_(properties.getProperty('sentMessages'), {});
+    const sentIds = stored.date === today ? stored.ids : [];
+
+    // The same message sent again, because the first reply never reached the device.
+    if (sentIds.includes(id)) return { status: 'sent' };
+    if (sentIds.length >= MAX_MESSAGES_PER_DAY) return { status: 'limit' };
+
+    emailOwner_(`[小幫手留言] ${subject}`, message);
+    properties.setProperty(
+      'sentMessages',
+      JSON.stringify({ date: today, ids: sentIds.concat(id) })
+    );
+    return { status: 'sent' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Run this once in the editor: it asks for permission to send email, then sends a test. */
+function sendTestMessage() {
+  emailOwner_('[小幫手留言] 測試', '收到這封信，就表示留言功能可以寄信了。');
+}
+
+function emailOwner_(subject, body) {
+  const to = PropertiesService.getScriptProperties().getProperty('MESSAGE_EMAIL');
+  if (!to) throw new Error('Missing script property: MESSAGE_EMAIL');
+
+  try {
+    MailApp.sendEmail({ to, subject, body, name: 'Surfers Cafe POS' });
+  } catch (err) {
+    // Errors go back to a public page, and this one can contain the address.
+    console.error(err);
+    throw new Error('Email could not be sent');
+  }
 }
 
 /**

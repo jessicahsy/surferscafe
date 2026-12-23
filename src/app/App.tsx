@@ -22,7 +22,7 @@ import {
   summarizeOrders,
   type PaidMethod,
 } from './orderMath';
-import { closeDay, logExpense, logOrder, type CloseMode } from './sheets';
+import { closeDay, logExpense, logOrder, type CloseMode, type MessageDraft } from './sheets';
 
 const STORAGE_KEYS = {
   orders: 'menu_system_orders_v1',
@@ -124,6 +124,8 @@ export default function App() {
   );
   const [today, setToday] = useState(() => formatLocalDateKey(new Date()));
   const [closingDate, setClosingDate] = useState<string | null>(null);
+  // Kept here so a half-written message survives leaving the guide to serve a customer.
+  const [messageDraft, setMessageDraft] = useState<MessageDraft>({ id: '', subject: '', message: '' });
 
   // The app often stays open overnight, so check for a new day while it runs.
   useEffect(() => {
@@ -493,7 +495,9 @@ export default function App() {
           />
         )}
 
-        {currentView === 'guide' && <Guide />}
+        {currentView === 'guide' && (
+          <Guide draft={messageDraft} onDraftChange={setMessageDraft} />
+        )}
 
         {currentView === 'menu' && (
           <Menu

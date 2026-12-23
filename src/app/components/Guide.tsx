@@ -1,4 +1,6 @@
+import type { ComponentProps } from 'react';
 import { BarChart3, Clock, HelpCircle, ShoppingBag, Split, Wallet, type LucideIcon } from 'lucide-react';
+import { MessageForm } from './MessageForm';
 
 type Section = {
   title: string;
@@ -55,11 +57,11 @@ const sections: Section[] = [
   {
     title: '還有問題？',
     icon: HelpCircle,
-    steps: ['直接問傑哥，別客氣！'],
+    steps: ['直接問傑哥，或在下面留言。'],
   },
 ];
 
-export function Guide() {
+export function Guide(props: ComponentProps<typeof MessageForm>) {
   return (
     <div className="mx-auto max-w-3xl space-y-5 px-4 py-8 md:px-6">
       <div>
@@ -80,6 +82,8 @@ export function Guide() {
           </ul>
         </section>
       ))}
+
+      <MessageForm {...props} />
     </div>
   );
 }
