@@ -156,7 +156,12 @@ function History({ mode, history, items, onReload, onEnterTest }: HistoryProps) 
   if (page === 'sales') {
     return (
       <div key={page} className={enterClass}>
-        <SalesAnalysis mode={mode} inventory={items.inventory} onBack={() => setPage('history')} />
+        <SalesAnalysis
+          mode={mode}
+          revenue={history.days}
+          inventory={items.inventory}
+          onBack={() => setPage('history')}
+        />
       </div>
     );
   }

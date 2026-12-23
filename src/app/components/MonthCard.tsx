@@ -16,6 +16,12 @@ export function dayTitle(date: string) {
   return `${month}/${day}（${'日一二三四五六'[new Date(year, month - 1, day).getDay()]}）`;
 }
 
+/** Takes and gives a month as yyyy-MM. */
+export function monthBefore(month: string) {
+  const [year, monthNumber] = month.split('-').map(Number);
+  return monthNumber === 1 ? `${year - 1}-12` : `${year}-${pad(monthNumber - 1)}`;
+}
+
 /** The months of the given dates, oldest first. */
 export const monthsOf = (dates: Iterable<string>) =>
   [...new Set([...dates].map(date => date.slice(0, 7)))].sort();
