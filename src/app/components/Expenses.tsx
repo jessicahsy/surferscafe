@@ -1,9 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
-import { Pencil } from 'lucide-react';
+import { ArrowLeft, Check, Pencil } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Mode } from './Inventory';
-import { MonthCard, dayTitle, monthsOf } from './MonthCard';
+import { MonthCard, buttonClass, dayTitle, monthsOf } from './MonthCard';
 import { changeExpense, type Expense } from '../sheets';
 
 type Props = {
@@ -11,62 +11,97 @@ type Props = {
   expenses: Expense[];
   /** Reads the sheet again. */
   onChanged: () => void;
+  onBack: () => void;
 };
 
-/** Logged expenses, one month at a time. Tapping one opens it for correction. */
-export function Expenses({ mode, expenses, onChanged }: Props) {
+/** Logged expenses, one month at a time. They can only be changed after pressing 編輯. */
+export function Expenses({ mode, expenses, onChanged, onBack }: Props) {
   const [selected, setSelected] = useState<string | null>(null);
-  const [editing, setEditing] = useState<Expense | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [opened, setOpened] = useState<Expense | null>(null);
 
   const months = monthsOf(expenses.map(expense => expense.date));
   // The selected month disappears when its only expense is deleted.
   const month = selected && months.includes(selected) ? selected : months[months.length - 1];
 
-  if (!month) return <p className="text-stone-500">尚無支出紀錄</p>;
-
   const shown = expenses
-    .filter(expense => expense.date.startsWith(month))
+    .filter(expense => month && expense.date.startsWith(month))
     .sort((a, b) => b.date.localeCompare(a.date));
 
-  return (
-    <>
-      <MonthCard
-        label="支出"
-        months={months}
-        month={month}
-        total={shown.reduce((sum, expense) => sum + expense.amount, 0)}
-        onMonthChange={setSelected}
-      >
-        <ul className="mt-6 divide-y divide-stone-100">
-          {shown.map((expense, index) => (
-            <li key={expense.row ?? index}>
-              <button
-                type="button"
-                disabled={!expense.row}
-                onClick={() => setEditing(expense)}
-                className="flex w-full items-center gap-3 rounded-xl px-2 py-3 text-left transition enabled:hover:bg-stone-50"
-              >
-                <span className="w-24 shrink-0 text-sm text-stone-500">{dayTitle(expense.date)}</span>
-                <span className="min-w-0 flex-1 break-words text-stone-900">{expense.item}</span>
-                <span className="font-semibold tabular-nums text-stone-900">
-                  ${expense.amount.toLocaleString()}
-                </span>
-                {expense.row && <Pencil aria-label="修改" className="h-4 w-4 shrink-0 text-stone-400" />}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </MonthCard>
+  // An older script does not say which row each expense is in.
+  const canEdit = expenses.some(expense => expense.row);
 
-      {editing && (
+  return (
+    <div className="mx-auto max-w-3xl space-y-5 px-4 py-8 md:px-6">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-2xl font-semibold tracking-tight">支出記錄</h2>
+        <div className="flex gap-3">
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() => setEditing(prev => !prev)}
+              className={
+                editing
+                  ? 'flex items-center gap-2 rounded-2xl bg-stone-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-stone-800'
+                  : buttonClass
+              }
+            >
+              {editing ? <Check className="h-4 w-4" /> : <Pencil className="h-4 w-4" />}
+              {editing ? '完成' : '編輯'}
+            </button>
+          )}
+          <button type="button" onClick={onBack} className={buttonClass}>
+            <ArrowLeft className="h-4 w-4" />
+            返回
+          </button>
+        </div>
+      </div>
+
+      {!month && <p className="text-stone-500">尚無支出紀錄</p>}
+
+      {month && (
+        <MonthCard
+          label="支出"
+          months={months}
+          month={month}
+          total={shown.reduce((sum, expense) => sum + expense.amount, 0)}
+          onMonthChange={setSelected}
+        >
+          {editing && (
+            <p className="mt-6 text-center text-sm font-medium text-stone-700">點一筆支出來修改或刪除</p>
+          )}
+          <ul className={editing ? 'mt-3 space-y-2' : 'mt-6 divide-y divide-stone-100'}>
+            {shown.map((expense, index) => (
+              <li key={expense.row ?? index}>
+                <button
+                  type="button"
+                  disabled={!editing || !expense.row}
+                  onClick={() => setOpened(expense)}
+                  className={`flex w-full items-center gap-3 px-3 py-3 text-left transition ${
+                    editing ? 'rounded-2xl border border-stone-300 bg-stone-50 hover:bg-stone-100' : ''
+                  }`}
+                >
+                  <span className="w-24 shrink-0 text-sm text-stone-500">{dayTitle(expense.date)}</span>
+                  <span className="min-w-0 flex-1 break-words text-stone-900">{expense.item}</span>
+                  <span className="font-semibold tabular-nums text-stone-900">
+                    ${expense.amount.toLocaleString()}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </MonthCard>
+      )}
+
+      {opened && (
         <ExpenseDialog
           mode={mode}
-          expense={editing}
-          onClose={() => setEditing(null)}
+          expense={opened}
+          onClose={() => setOpened(null)}
           onChanged={onChanged}
         />
       )}
-    </>
+    </div>
   );
 }
 

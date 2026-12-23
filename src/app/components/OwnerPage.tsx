@@ -1,20 +1,24 @@
 import { useState, type FormEvent } from 'react';
-import { FlaskConical } from 'lucide-react';
+import { FlaskConical, ReceiptText } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Mode } from './Inventory';
-import { BarChart, money, type Bar } from './BarChart';
+import { BarChart, money } from './BarChart';
 import { Expenses } from './Expenses';
-import { MonthCard, cardClass, dayTitle, monthTitle, monthsOf, pad } from './MonthCard';
+import { MonthCard, buttonClass, cardClass, dayTitle, monthTitle, monthsOf, pad } from './MonthCard';
 import { TestModeDialog } from './TestMode';
 import { YearTable } from './YearTable';
 import { fetchHistory, type SalesHistory } from '../sheets';
 
-const tabs = [
-  ['months', '每月'],
-  ['years', '每年'],
-  ['days', '每日'],
-  ['expenses', '支出'],
-] as const;
+type Sums = { revenue: number; expense: number };
+
+// Named after the tabs of the Google Sheet.
+const measures = {
+  收入: (sums: Sums) => sums.revenue,
+  支出: (sums: Sums) => sums.expense,
+  利潤: (sums: Sums) => sums.revenue - sums.expense,
+};
+
+const tabs = ['收入', '支出', '利潤', '每日'] as const;
 
 /** Keeps helpers from opening the page by accident. It is not security: this code is public. */
 const OWNER_CODE = '261';
@@ -125,42 +129,62 @@ type HistoryProps = {
 };
 
 function History({ mode, history, onReload, onEnterTest }: HistoryProps) {
-  const [tab, setTab] = useState<(typeof tabs)[number][0]>('months');
+  const [tab, setTab] = useState<(typeof tabs)[number]>('收入');
+  const [showingExpenses, setShowingExpenses] = useState(false);
   const [askingTest, setAskingTest] = useState(false);
+
+  if (showingExpenses) {
+    return (
+      <Expenses
+        mode={mode}
+        expenses={history.expenses}
+        onChanged={onReload}
+        onBack={() => setShowingExpenses(false)}
+      />
+    );
+  }
 
   return (
     <div className="mx-auto max-w-3xl space-y-5 px-4 py-8 md:px-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex items-center justify-between gap-3">
         <h2 className="text-2xl font-semibold tracking-tight">營業紀錄</h2>
-        <div className="flex gap-1 rounded-2xl border border-stone-200 bg-white p-1">
-          {tabs.map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={tab === value}
-              onClick={() => setTab(value)}
-              className={`rounded-xl px-3 py-2 text-sm font-semibold transition sm:px-4 ${
-                tab === value ? 'bg-stone-900 text-white' : 'text-stone-700 hover:bg-stone-100'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <button
+          type="button"
+          onClick={() => setShowingExpenses(true)}
+          className={buttonClass}
+        >
+          <ReceiptText className="h-4 w-4" />
+          支出記錄
+        </button>
       </div>
 
-      {tab === 'months' && <Months months={history.months} />}
-      {tab === 'years' && <Years months={history.months} />}
-      {tab === 'days' && <Days days={history.days} />}
-      {tab === 'expenses' && (
-        <Expenses mode={mode} expenses={history.expenses} onChanged={onReload} />
+      <div className="flex gap-1 rounded-2xl border border-stone-200 bg-white p-1">
+        {tabs.map(name => (
+          <button
+            key={name}
+            type="button"
+            aria-pressed={tab === name}
+            onClick={() => setTab(name)}
+            className={`flex-1 rounded-xl py-2 text-sm font-semibold transition ${
+              tab === name ? 'bg-stone-900 text-white' : 'text-stone-700 hover:bg-stone-100'
+            }`}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+
+      {tab === '每日' ? (
+        <Days days={history.days} />
+      ) : (
+        <Months key={tab} months={history.months} measure={measures[tab]} />
       )}
 
       {onEnterTest && (
         <button
           type="button"
           onClick={() => setAskingTest(true)}
-          className="flex w-full items-center justify-center gap-2 rounded-2xl border border-stone-200 bg-white px-4 py-3 text-sm font-semibold text-stone-700 transition hover:bg-stone-100"
+          className={`w-full ${buttonClass}`}
         >
           <FlaskConical className="h-4 w-4" />
           測試模式
@@ -176,90 +200,59 @@ function History({ mode, history, onReload, onEnterTest }: HistoryProps) {
 
 const range = (count: number) => Array.from({ length: count }, (_, index) => index);
 
-type Sums = { revenue: number; expense: number };
+type MonthsProps = {
+  months: SalesHistory['months'];
+  measure: (sums: Sums) => number;
+};
 
-const measures = [
-  { title: '營業額', of: (sums: Sums) => sums.revenue },
-  { title: '盈餘（營業額 − 支出）', of: (sums: Sums) => sums.revenue - sums.expense },
-];
-
-const yearsOf = (months: SalesHistory['months']) =>
-  [...new Set([...months.keys()].map(month => month.slice(0, 4)))].sort();
-
-/** Revenue and profit for every month, one column per year. */
-function Months({ months }: { months: SalesHistory['months'] }) {
+/** One measure by month and by year. */
+function Months({ months, measure }: MonthsProps) {
   if (months.size === 0) return <p className="text-stone-500">尚無結算紀錄</p>;
 
-  const years = yearsOf(months);
-  const keys = years.flatMap(year => range(12).map(index => `${year}-${pad(index + 1)}`));
-
-  return measures.map(measure => {
-    const valueOf = (month: string) => {
-      const sums = months.get(month);
-      return sums ? measure.of(sums) : null;
-    };
-
-    return (
-      <section key={measure.title} className={cardClass}>
-        <h3 className="text-lg font-semibold text-stone-900">{measure.title}</h3>
-        <BarChart
-          bars={keys.map(month => ({
-            key: month,
-            title: monthTitle(month),
-            axisLabel: month.endsWith('-01') ? month.slice(0, 4) : '',
-            value: valueOf(month),
-          }))}
-        />
-        <YearTable years={years} valueOf={valueOf} />
-      </section>
-    );
-  });
-}
-
-/** Revenue and profit for every year. */
-function Years({ months }: { months: SalesHistory['months'] }) {
-  if (months.size === 0) return <p className="text-stone-500">尚無結算紀錄</p>;
-
+  const valueOf = (month: string) => {
+    const sums = months.get(month);
+    return sums ? measure(sums) : null;
+  };
+  const years = [...new Set([...months.keys()].map(month => month.slice(0, 4)))].sort();
   const thisYear = String(new Date().getFullYear());
 
-  return measures.map(measure => {
-    const bars = yearsOf(months).map(year => {
-      const unfinished = year === thisYear;
-      const value = [...months]
-        .filter(([month]) => month.startsWith(year))
-        .reduce((sum, [, sums]) => sum + measure.of(sums), 0);
+  const monthBars = years.flatMap(year =>
+    range(12).map(index => {
+      const month = `${year}-${pad(index + 1)}`;
       return {
-        key: year,
-        title: unfinished ? `${year}（至今）` : year,
-        axisLabel: unfinished ? `${year}\n至今` : year,
-        value,
+        key: month,
+        title: monthTitle(month),
+        axisLabel: index === 0 ? year : '',
+        value: valueOf(month),
       };
-    });
-
-    return (
-      <section key={measure.title} className={cardClass}>
-        <h3 className="text-lg font-semibold text-stone-900">{measure.title}</h3>
-        <BarChart bars={bars} />
-        <AmountList bars={bars} />
-      </section>
-    );
+    })
+  );
+  const yearBars = years.map(year => {
+    const unfinished = year === thisYear;
+    return {
+      key: year,
+      title: unfinished ? `${year}（至今）` : year,
+      axisLabel: unfinished ? `${year}\n至今` : year,
+      value: monthBars
+        .filter(bar => bar.key.startsWith(year))
+        .reduce((sum, bar) => sum + (bar.value ?? 0), 0),
+    };
   });
-}
 
-function AmountList({ bars }: { bars: Bar[] }) {
   return (
-    <ul className="mt-6 gap-x-10 text-sm sm:columns-2">
-      {bars.map(({ key, title, value }) => (
-        <li key={key} className="flex break-inside-avoid justify-between border-b border-stone-100 py-2">
-          <span className="text-stone-700">{title}</span>
-          <span
-            className={`font-semibold tabular-nums ${(value ?? 0) < 0 ? 'text-rose-700' : 'text-stone-900'}`}
-          >
-            {money(value ?? 0)}
-          </span>
-        </li>
-      ))}
-    </ul>
+    <>
+      <section className={cardClass}>
+        <h3 className="text-lg font-semibold text-stone-900">每月</h3>
+        <BarChart bars={monthBars} />
+        <YearTable years={years} valueOf={valueOf} />
+      </section>
+      <section className={cardClass}>
+        <h3 className="text-lg font-semibold text-stone-900">每年</h3>
+        <BarChart bars={yearBars} />
+        {/* Room for the second line under an unfinished year. */}
+        <div className="h-4" />
+      </section>
+    </>
   );
 }
 
@@ -291,7 +284,14 @@ function Days({ days }: { days: SalesHistory['days'] }) {
       onMonthChange={setMonth}
     >
       <BarChart key={month} bars={bars} />
-      <AmountList bars={logged} />
+      <ul className="mt-6 gap-x-10 text-sm sm:columns-2">
+        {logged.map(({ key, title, value }) => (
+          <li key={key} className="flex break-inside-avoid justify-between border-b border-stone-100 py-2">
+            <span className="text-stone-700">{title}</span>
+            <span className="font-semibold tabular-nums text-stone-900">{money(value!)}</span>
+          </li>
+        ))}
+      </ul>
     </MonthCard>
   );
 }

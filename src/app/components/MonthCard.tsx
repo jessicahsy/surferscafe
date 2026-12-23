@@ -3,6 +3,9 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 export const cardClass = 'rounded-[28px] border border-stone-200 bg-white p-4 shadow-sm md:p-6';
 
+export const buttonClass =
+  'flex items-center justify-center gap-2 rounded-2xl border border-stone-200 bg-white px-4 py-3 text-sm font-semibold text-stone-700 transition hover:bg-stone-100';
+
 export const pad = (value: number) => String(value).padStart(2, '0');
 
 export const monthTitle = (month: string) => `${month.slice(0, 4)}年${Number(month.slice(5))}月`;
