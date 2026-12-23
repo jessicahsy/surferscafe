@@ -4,7 +4,8 @@
  * Deploy > Manage deployments > Edit > New version, so the web app URL stays the same.
  *
  * Helper messages are emailed to the address in the script property MESSAGE_EMAIL
- * (Project Settings > Script properties). This file is public, so never write it here.
+ * (Project Settings > Script properties). Changing expenses and items needs the code in the
+ * script property OWNER_CODE. This file is public, so never write either of them here.
  */
 /**
 12-22-26:
@@ -14,6 +15,7 @@
 
 12-23-26
 - inventory edit
+- owner code for edits
  */
 const SHEET_NAMES = {
   inventory: 'inventory',
@@ -39,6 +41,10 @@ const SUMMARY_FIELDS = [
 const MAX_MESSAGES_PER_DAY = 20;
 const MAX_SUBJECT_LENGTH = 100;
 const MAX_MESSAGE_LENGTH = 2000;
+
+// The script cannot tell devices apart, so a lock applies to everyone.
+const MAX_WRONG_CODES = 5;
+const CODE_LOCK_MS = 60 * 60 * 1000;
 
 const MAX_ITEM_NAME_LENGTH = 50;
 // A cell holds at most 50,000 characters.
@@ -67,8 +73,15 @@ function doPost(e) {
     if (action === 'logOrder') return jsonResponse({ ok: true, result: logOrder(body) });
     if (action === 'closeDay') return jsonResponse({ ok: true, result: closeDay(body) });
     if (action === 'logExpense') return jsonResponse({ ok: true, result: logExpense(body) });
-    if (action === 'changeExpense') return jsonResponse({ ok: true, result: changeExpense(body) });
-    if (action === 'saveItem') return jsonResponse({ ok: true, result: saveItem(body) });
+    if (action === 'checkOwnerCode') return jsonResponse({ ok: true, result: checkOwnerCode(body) });
+    if (action === 'changeExpense') {
+      requireOwnerCode_(body);
+      return jsonResponse({ ok: true, result: changeExpense(body) });
+    }
+    if (action === 'saveItem') {
+      requireOwnerCode_(body);
+      return jsonResponse({ ok: true, result: saveItem(body) });
+    }
     if (action === 'sendMessage') return jsonResponse({ ok: true, result: sendMessage(body) });
 
     // Devices still showing the old page. It clears its orders whatever the answer, so
@@ -83,6 +96,44 @@ function doPost(e) {
   } catch (err) {
     return jsonResponse({ error: String(err) });
   }
+}
+
+/** Answers 'ok', 'wrong', 'locked' after too many wrong codes, or 'not_set'. */
+function checkOwnerCode(body) {
+  const code = String(body.code || '').trim();
+
+  // Locked so that guesses sent at the same time are all counted.
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+
+  try {
+    const properties = PropertiesService.getScriptProperties();
+    const expected = String(properties.getProperty('OWNER_CODE') || '').trim();
+    if (!expected) return { status: 'not_set' };
+
+    const attempts = safeParseJson_(properties.getProperty('wrongCodes'), { count: 0, lockedUntil: 0 });
+    if (Date.now() < attempts.lockedUntil) return { status: 'locked' };
+
+    if (code === expected) {
+      if (attempts.count > 0) properties.deleteProperty('wrongCodes');
+      return { status: 'ok' };
+    }
+
+    const count = attempts.count + 1;
+    const locked = count >= MAX_WRONG_CODES;
+    properties.setProperty('wrongCodes', JSON.stringify(
+      locked ? { count: 0, lockedUntil: Date.now() + CODE_LOCK_MS } : { count, lockedUntil: 0 }
+    ));
+    return { status: locked ? 'locked' : 'wrong' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Throws, because an app from before this check takes any other answer as saved. */
+function requireOwnerCode_(body) {
+  const { status } = checkOwnerCode(body);
+  if (status !== 'ok') throw new Error(`Owner code ${status}`);
 }
 
 function getInventory() {

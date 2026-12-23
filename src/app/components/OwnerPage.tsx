@@ -1,10 +1,11 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, FlaskConical, Package, ReceiptText, Table2 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Mode } from './Inventory';
 import { Items, type ItemsProps } from './Items';
 import { BarChart, money } from './BarChart';
 import { Expenses } from './Expenses';
+import { CodeDialog } from './CodeDialog';
 import { DailyCalendar } from './DailyCalendar';
 import { ArrowButton, buttonClass, cardClass, monthTitle, monthsOf, pad } from './MonthCard';
 import { TestModeDialog } from './TestMode';
@@ -38,23 +39,28 @@ const valueOf = (months: SalesHistory['months'], month: string, { of }: Measure)
   return sums ? of(sums) : null;
 };
 
-/** Keeps helpers from opening the page by accident. It is not security: this code is public. */
-const OWNER_CODE = '261';
-
-const codeErrors = {
-  wrong: '安全碼不對',
-  failed: '無法讀取 Google Sheet 的結算紀錄，請再試一次',
-};
-
 type Props = {
   mode: Mode;
   items: Omit<ItemsProps, 'mode' | 'onBack'>;
   onEnterTest: () => void;
 };
 
-/** Asks for the code each time it is opened, because helpers share the device. */
+/** Anyone can look. Changing something, or entering test mode, asks for the security code. */
 export function OwnerPage({ mode, items, onEnterTest }: Props) {
   const [history, setHistory] = useState<SalesHistory | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  const load = () => {
+    setFailed(false);
+    fetchHistory(mode)
+      .then(setHistory)
+      .catch(error => {
+        console.error('Failed to load the sales history:', error);
+        setFailed(true);
+      });
+  };
+
+  useEffect(load, [mode]);
 
   const reload = () => {
     fetchHistory(mode)
@@ -65,78 +71,34 @@ export function OwnerPage({ mode, items, onEnterTest }: Props) {
       });
   };
 
-  return history ? (
-    <History
-      mode={mode}
-      history={history}
-      items={items}
-      onReload={reload}
-      onEnterTest={mode === 'live' ? onEnterTest : undefined}
-    />
-  ) : (
-    <CodeForm mode={mode} onUnlock={setHistory} />
-  );
-}
-
-function CodeForm({ mode, onUnlock }: { mode: Mode; onUnlock: (history: SalesHistory) => void }) {
-  const [code, setCode] = useState('');
-  const [checking, setChecking] = useState(false);
-  const [error, setError] = useState<keyof typeof codeErrors | null>(null);
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (checking || !code.trim()) return;
-
-    // Chinese keyboards can type full-width digits.
-    if (code.normalize('NFKC').trim() !== OWNER_CODE) {
-      setCode('');
-      setError('wrong');
-      return;
-    }
-
-    setChecking(true);
-    setError(null);
-    try {
-      onUnlock(await fetchHistory(mode));
-    } catch (reason) {
-      console.error('Failed to load the sales history:', reason);
-      setError('failed');
-      setChecking(false);
-    }
-  };
+  if (history) {
+    return (
+      <History
+        mode={mode}
+        history={history}
+        items={items}
+        onReload={reload}
+        onEnterTest={mode === 'live' ? onEnterTest : undefined}
+      />
+    );
+  }
 
   return (
-    <form onSubmit={submit} className="mx-auto max-w-md px-4 py-8 md:px-6">
-      <div className="rounded-[28px] border border-stone-200 bg-white p-6 shadow-sm">
-        <h2 className="text-2xl font-semibold tracking-tight">營業紀錄</h2>
-        <label htmlFor="owner-code" className="mt-4 block text-sm font-medium text-stone-500">
-          安全碼
-        </label>
-        {/* Not a password field, so the shared device never offers to save the code. */}
-        <input
-          id="owner-code"
-          type="text"
-          autoFocus
-          autoComplete="off"
-          inputMode="numeric"
-          value={code}
-          onChange={event => setCode(event.target.value)}
-          className="mt-2 w-full rounded-2xl border border-stone-200 bg-stone-50 px-4 py-3 text-2xl tracking-widest text-stone-900 outline-none [-webkit-text-security:disc] focus:border-stone-400"
-        />
-        {error && (
-          <p role="alert" className="mt-3 font-medium text-rose-700">
-            {codeErrors[error]}
+    <div className="mx-auto max-w-3xl space-y-5 px-4 py-8 md:px-6">
+      <h2 className="text-2xl font-semibold tracking-tight">營業紀錄</h2>
+      {failed ? (
+        <>
+          <p role="alert" className="font-medium text-rose-700">
+            無法讀取 Google Sheet 的結算紀錄，請再試一次
           </p>
-        )}
-        <button
-          type="submit"
-          disabled={checking || !code.trim()}
-          className="mt-5 w-full rounded-2xl bg-stone-900 px-4 py-3 font-semibold text-white transition hover:bg-stone-800 disabled:cursor-not-allowed disabled:bg-stone-300"
-        >
-          {checking ? '讀取中…' : '進入'}
-        </button>
-      </div>
-    </form>
+          <button type="button" onClick={load} className={buttonClass}>
+            再試一次
+          </button>
+        </>
+      ) : (
+        <p className="text-stone-500">讀取中…</p>
+      )}
+    </div>
   );
 }
 
@@ -152,7 +114,7 @@ type HistoryProps = {
 function History({ mode, history, items, onReload, onEnterTest }: HistoryProps) {
   const [page, setPage] = useState<'history' | 'years' | 'items' | 'expenses'>('history');
   const [measure, setMeasure] = useState(measures[0]);
-  const [askingTest, setAskingTest] = useState(false);
+  const [testStep, setTestStep] = useState<'code' | 'confirm' | null>(null);
 
   if (page === 'years') {
     return (
@@ -220,7 +182,7 @@ function History({ mode, history, items, onReload, onEnterTest }: HistoryProps) 
       {onEnterTest && (
         <button
           type="button"
-          onClick={() => setAskingTest(true)}
+          onClick={() => setTestStep('code')}
           className={`w-full ${buttonClass}`}
         >
           <FlaskConical className="h-4 w-4" />
@@ -228,8 +190,15 @@ function History({ mode, history, items, onReload, onEnterTest }: HistoryProps) 
         </button>
       )}
 
-      {onEnterTest && askingTest && (
-        <TestModeDialog onConfirm={onEnterTest} onCancel={() => setAskingTest(false)} />
+      {testStep === 'code' && (
+        <CodeDialog
+          mode={mode}
+          onUnlock={() => setTestStep('confirm')}
+          onCancel={() => setTestStep(null)}
+        />
+      )}
+      {onEnterTest && testStep === 'confirm' && (
+        <TestModeDialog onConfirm={onEnterTest} onCancel={() => setTestStep(null)} />
       )}
     </div>
   );

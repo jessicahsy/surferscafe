@@ -208,18 +208,28 @@ export async function fetchHistory(mode: Mode): Promise<SalesHistory> {
   return { days, months, expenses };
 }
 
+/** The Apps Script holds the code, because this app is public. */
+export async function checkOwnerCode(mode: Mode, code: string) {
+  return postToSheets<{ status: 'ok' | 'wrong' | 'locked' | 'not_set' }>(mode, {
+    action: 'checkOwnerCode',
+    code,
+  });
+}
+
 /**
  * Corrects an expense, or deletes it when updated is null. Answers 'changed' and writes
  * nothing if its row in the sheet is no longer the same.
  */
 export async function changeExpense(
   mode: Mode,
+  code: string,
   changeId: string,
   expense: Expense,
   updated: { date: string; amount: number; item: string } | null
 ) {
   return postToSheets<{ status: 'saved' | 'changed' }>(mode, {
     action: 'changeExpense',
+    code,
     changeId,
     row: expense.row,
     original: { date: expense.sheetDate, amount: expense.amount, item: expense.item },
@@ -233,6 +243,7 @@ export async function changeExpense(
  */
 export async function saveItem(
   mode: Mode,
+  code: string,
   original: InventoryItem | null,
   updated: InventoryItem,
   /** A JPEG data URL, or null to keep the current photo. */
@@ -242,6 +253,7 @@ export async function saveItem(
 
   return postToSheets<{ status: 'saved' | 'changed' }>(mode, {
     action: 'saveItem',
+    code,
     itemId: updated.item_id,
     original: original && values(original),
     updated: values(updated),

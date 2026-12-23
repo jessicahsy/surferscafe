@@ -3,6 +3,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { ArrowLeft, Check, ChevronLeft, ChevronRight, Pencil } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Mode } from './Inventory';
+import { CodeDialog } from './CodeDialog';
 import { BarChart } from './BarChart';
 import { ArrowButton, MonthCard, buttonClass, cardClass, dayTitle, monthsOf, pad } from './MonthCard';
 import { scrollTargetClass, useScrollTo } from '../useScrollTo';
@@ -18,10 +19,13 @@ type Props = {
   onBack: () => void;
 };
 
-/** Expenses by month, with the tapped month listed below. They can only be changed after pressing 編輯. */
+/** Expenses by month, with the tapped month listed below. They can only be changed after pressing 編輯 and entering the code. */
 export function Expenses({ mode, expenses, monthlySums, onChanged, onBack }: Props) {
   const [selected, setSelected] = useState<string | null>(null);
-  const [editing, setEditing] = useState(false);
+  /** The security code while editing. */
+  const [code, setCode] = useState<string | null>(null);
+  const editing = code !== null;
+  const [askingCode, setAskingCode] = useState(false);
   const [opened, setOpened] = useState<Expense | null>(null);
   const [listRef, scrollToList] = useScrollTo<HTMLDivElement>();
 
@@ -59,7 +63,7 @@ export function Expenses({ mode, expenses, monthlySums, onChanged, onBack }: Pro
           {canEdit && (
             <button
               type="button"
-              onClick={() => setEditing(prev => !prev)}
+              onClick={() => (editing ? setCode(null) : setAskingCode(true))}
               className={
                 editing
                   ? 'flex items-center gap-2 rounded-2xl bg-stone-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-stone-800'
@@ -155,9 +159,21 @@ export function Expenses({ mode, expenses, monthlySums, onChanged, onBack }: Pro
         </div>
       )}
 
-      {opened && (
+      {askingCode && (
+        <CodeDialog
+          mode={mode}
+          onUnlock={entered => {
+            setAskingCode(false);
+            setCode(entered);
+          }}
+          onCancel={() => setAskingCode(false)}
+        />
+      )}
+
+      {opened && code !== null && (
         <ExpenseDialog
           mode={mode}
+          code={code}
           expense={opened}
           onClose={() => setOpened(null)}
           onChanged={onChanged}
@@ -172,12 +188,13 @@ export const fieldClass =
 
 type DialogProps = {
   mode: Mode;
+  code: string;
   expense: Expense;
   onClose: () => void;
   onChanged: () => void;
 };
 
-function ExpenseDialog({ mode, expense, onClose, onChanged }: DialogProps) {
+function ExpenseDialog({ mode, code, expense, onClose, onChanged }: DialogProps) {
   const [date, setDate] = useState(expense.date);
   const [item, setItem] = useState(expense.item);
   const [amount, setAmount] = useState(String(expense.amount));
@@ -195,7 +212,7 @@ function ExpenseDialog({ mode, expense, onClose, onChanged }: DialogProps) {
     setFailed(false);
 
     try {
-      const { status } = await changeExpense(mode, updated ? ids.save : ids.remove, expense, updated);
+      const { status } = await changeExpense(mode, code, updated ? ids.save : ids.remove, expense, updated);
       if (status === 'changed') toast.error('這筆支出在 Google Sheet 已經變更，請再看一次');
       else toast.success(updated ? '支出已修改' : '支出已刪除');
       onChanged();

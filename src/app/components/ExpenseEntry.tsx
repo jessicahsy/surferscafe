@@ -38,10 +38,7 @@ export function ExpenseEntry({ onSubmit, onCancel }: Props) {
         <div className="mb-6 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 text-stone-900">
             <DollarSign className="h-6 w-6 text-amber-700" />
-            <div>
-              <h2 className="text-2xl font-semibold tracking-tight">支出紀錄</h2>
-              <p className="text-sm text-stone-500">將支出項目與金額記錄至 Google Sheet。</p>
-            </div>
+            <h2 className="text-2xl font-semibold tracking-tight">支出紀錄</h2>
           </div>
           <button
             onClick={onCancel}
