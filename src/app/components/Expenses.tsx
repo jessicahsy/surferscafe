@@ -6,32 +6,37 @@ import type { Mode } from './Inventory';
 import { BarChart } from './BarChart';
 import { ArrowButton, MonthCard, buttonClass, cardClass, dayTitle, monthsOf, pad } from './MonthCard';
 import { scrollTargetClass, useScrollTo } from '../useScrollTo';
-import { changeExpense, type Expense } from '../sheets';
+import { changeExpense, type Expense, type SalesHistory } from '../sheets';
 
 type Props = {
   mode: Mode;
   expenses: Expense[];
+  /** Goes back further than the expenses, which were not listed one by one at first. */
+  monthlySums: SalesHistory['months'];
   /** Reads the sheet again. */
   onChanged: () => void;
   onBack: () => void;
 };
 
-/** Logged expenses by month, with the tapped month listed below. They can only be changed after pressing 編輯. */
-export function Expenses({ mode, expenses, onChanged, onBack }: Props) {
+/** Expenses by month, with the tapped month listed below. They can only be changed after pressing 編輯. */
+export function Expenses({ mode, expenses, monthlySums, onChanged, onBack }: Props) {
   const [selected, setSelected] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [opened, setOpened] = useState<Expense | null>(null);
   const [listRef, scrollToList] = useScrollTo<HTMLDivElement>();
-
-  const months = monthsOf(expenses.map(expense => expense.date));
-  // The selected month disappears when its only expense is deleted.
-  const month = selected && months.includes(selected) ? selected : months[months.length - 1];
 
   const totals = new Map<string, number>();
   expenses.forEach(({ date, amount }) => {
     const key = date.slice(0, 7);
     totals.set(key, (totals.get(key) ?? 0) + amount);
   });
+  monthlySums.forEach(({ expense }, key) => {
+    if (!totals.has(key) && expense !== 0) totals.set(key, expense);
+  });
+
+  const months = monthsOf(totals.keys());
+  // The selected month disappears when its only expense is deleted.
+  const month = selected && months.includes(selected) ? selected : months[months.length - 1];
 
   const year = month?.slice(0, 4);
   /** The month to open in another year: its latest. */
@@ -43,8 +48,8 @@ export function Expenses({ mode, expenses, onChanged, onBack }: Props) {
     .filter(expense => month && expense.date.startsWith(month))
     .sort((a, b) => b.date.localeCompare(a.date));
 
-  // An older script does not say which row each expense is in.
-  const canEdit = expenses.some(expense => expense.row);
+  // Older months only have a total, and an older script does not say which row each expense is in.
+  const canEdit = shown.some(expense => expense.row);
 
   return (
     <div className="mx-auto max-w-3xl space-y-5 px-4 py-8 md:px-6">
@@ -119,10 +124,11 @@ export function Expenses({ mode, expenses, onChanged, onBack }: Props) {
             label="支出"
             months={months}
             month={month}
-            total={shown.reduce((sum, expense) => sum + expense.amount, 0)}
+            total={totals.get(month) ?? 0}
             onMonthChange={setSelected}
           >
-            {editing && (
+            {shown.length === 0 && <p className="mt-6 text-center text-stone-500">沒有支出明細</p>}
+            {editing && canEdit && (
               <p className="mt-6 text-center text-sm font-medium text-stone-700">點一筆支出來修改或刪除</p>
             )}
             <ul className={editing ? 'mt-3 space-y-2' : 'mt-6 divide-y divide-stone-100'}>
