@@ -10,6 +10,7 @@ import {
   Minus,
 } from 'lucide-react';
 import type { CartItem, PaymentMethod, PaymentSplit } from '../App';
+import { isMerchOnly } from '../orderMath';
 
 type Props = {
   cart: CartItem[];
@@ -464,9 +465,15 @@ export function Checkout({ cart, updateQuantity, onConfirm, onCancel }: Props) {
             </div>
           )}
 
+            {isMerchOnly(cart) && (
+              <p role="alert" className="mt-4 rounded-2xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900">
+                不能只點商品，請至少加入一項飲品或食品
+              </p>
+            )}
+
             <button
               onClick={handleConfirm}
-              disabled={cart.length === 0 || !isBalanced}
+              disabled={cart.length === 0 || !isBalanced || isMerchOnly(cart)}
               className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-stone-900 px-4 py-4 text-base font-semibold text-white shadow-lg transition hover:bg-stone-800 disabled:cursor-not-allowed disabled:bg-stone-300"
             >
               <CreditCard className="h-5 w-5" />

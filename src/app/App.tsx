@@ -11,6 +11,7 @@ import { fetchInventory } from './components/Inventory';
 import { getMenuImageUrl } from './images';
 import {
   formatLocalDateKey,
+  isMerchOnly,
   isUnpaid,
   payOrder,
   summarizeOrders,
@@ -228,7 +229,7 @@ export default function App() {
     paymentSplits: PaymentSplit[],
     serviceType?: '內用' | '外帶'
   ) => {
-    if (cart.length === 0) return;
+    if (cart.length === 0 || isMerchOnly(cart)) return;
 
     const cafeTotal = cart
       .filter(item => item.category !== '商品')
@@ -443,7 +444,8 @@ export default function App() {
                 currentView !== 'summary' && (
                   <button
                     onClick={() => setCurrentView('checkout')}
-                    className="rounded-2xl bg-stone-900 px-5 py-3 text-sm font-semibold text-white shadow transition hover:bg-stone-800"
+                    disabled={isMerchOnly(cart)}
+                    className="rounded-2xl bg-stone-900 px-5 py-3 text-sm font-semibold text-white shadow transition hover:bg-stone-800 disabled:cursor-not-allowed disabled:bg-stone-300"
                   >
                     前往結帳 · ${cartTotal}
                   </button>

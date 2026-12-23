@@ -1,4 +1,4 @@
-import type { Order, PaymentMethod, PaymentSplit } from './App';
+import type { CartItem, Order, PaymentMethod, PaymentSplit } from './App';
 
 export type PaidMethod = Exclude<PaymentMethod, '待付款'>;
 
@@ -30,6 +30,10 @@ export function unpaidAmount(order: Order) {
     .filter(split => split.method === '待付款')
     .reduce((sum, split) => sum + split.amount, 0);
 }
+
+/** Merchandise is only sold together with food or a drink. */
+export const isMerchOnly = (items: CartItem[]) =>
+  items.length > 0 && items.every(item => item.category === '商品');
 
 /**
  * The café share of each payment, adding up to cafeTotal. Merchandise cash is moved to
