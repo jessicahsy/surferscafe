@@ -12,6 +12,7 @@ SurfersCafe is a point-of-sale style ordering interface for a café menu. It sup
 - Active order management and memo editing
 - Daily summary and settlement view. Every paid order counts; merchandise (`商品`) is in neither revenue nor payments
 - Opening page with the latest daily log and a warning for days that were never closed
+- Guide for new helpers (`小幫手上手指南`), opened from the opening page. Update `Guide.tsx` when a button it names changes
 - Local persistence using `localStorage`
 
 ## Tech stack

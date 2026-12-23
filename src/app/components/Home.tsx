@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, BookOpen } from 'lucide-react';
 import type { Order } from '../App';
 import { isUnpaid, orderDateKey, summarizeOrders } from '../orderMath';
 import { LogSummary } from './LogSummary';
@@ -11,11 +11,12 @@ type Props = {
   unclosedDays: string[];
   onCloseDay: (date: string) => void;
   onStart: () => void;
+  onOpenGuide: () => void;
 };
 
 const money = (value: number) => `$${value.toLocaleString()}`;
 
-export function Home({ today, orders, unclosedDays, onCloseDay, onStart }: Props) {
+export function Home({ today, orders, unclosedDays, onCloseDay, onStart, onOpenGuide }: Props) {
   const [log, setLog] = useState<DailyLog | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
 
@@ -43,8 +44,16 @@ export function Home({ today, orders, unclosedDays, onCloseDay, onStart }: Props
 
   return (
     <div className="mx-auto max-w-3xl space-y-5 px-4 py-8 md:px-6">
-      <div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-2xl font-semibold tracking-tight">今日 {today}</h2>
+        <button
+          type="button"
+          onClick={onOpenGuide}
+          className="flex items-center gap-2 rounded-2xl border border-stone-200 bg-white px-4 py-3 text-sm font-semibold text-stone-700 transition hover:bg-stone-100"
+        >
+          <BookOpen className="h-4 w-4" />
+          小幫手上手指南
+        </button>
       </div>
 
       {unclosedDays.map(date => {
