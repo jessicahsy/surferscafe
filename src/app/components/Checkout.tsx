@@ -466,7 +466,7 @@ export function Checkout({ cart, updateQuantity, onConfirm, onCancel }: Props) {
           )}
 
             {isMerchOnly(cart) && (
-              <p role="alert" className="mt-4 rounded-2xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900">
+              <p role="alert" className="mt-4 rounded-2xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
                 不能只點商品，請至少加入一項飲品或食品
               </p>
             )}
