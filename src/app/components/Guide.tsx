@@ -1,5 +1,15 @@
 import type { ComponentProps } from 'react';
-import { BarChart3, Clock, HelpCircle, ShoppingBag, Split, Wallet, type LucideIcon } from 'lucide-react';
+import {
+  BarChart3,
+  ClipboardList,
+  Coffee,
+  DollarSign,
+  HelpCircle,
+  ShoppingBag,
+  Split,
+  Wallet,
+  type LucideIcon,
+} from 'lucide-react';
 import { MessageForm } from './MessageForm';
 
 type Section = {
@@ -10,6 +20,45 @@ type Section = {
 
 // Button names in 「」 must match the labels on the other pages.
 const sections: Section[] = [
+  {
+    title: '點餐、結帳',
+    icon: Coffee,
+    steps: [
+      '在「菜單」點客人要的品項，再按「結帳」。',
+      '選付款方式。客人還沒付錢，就選「待付款」。',
+      '「內用」「外帶」可以選，也可以不選。',
+      '按「確認訂單」就完成了。',
+    ],
+  },
+  {
+    title: '看訂單',
+    icon: ClipboardList,
+    steps: [
+      '進行中的訂單都在「訂單」頁。做好後，按「完成訂單」。',
+      '「待付款」的訂單，等客人付錢時選付款方式，按「收款完成」。訂單會直接移到已完成。',
+      '點錯了，按垃圾桶，再按「確認取消訂單」。如果客人付過錢，畫面會告訴你要退多少。',
+      '做好的訂單在右下角的「已完成」。在那裡按「製作中」，訂單就會回到進行中。',
+    ],
+  },
+  {
+    title: '記支出',
+    icon: DollarSign,
+    steps: [
+      '到「支出」頁，輸入項目和金額，按「儲存支出」。',
+      '收據放進錢箱。',
+      '記錯了沒關係，跟傑哥說一聲就好。',
+    ],
+  },
+  {
+    title: '每天都要結算',
+    icon: BarChart3,
+    steps: [
+      '每天營業結束後，用點餐的同一台裝置，到「今日營業」頁按「今日結算」，看過金額後按「確認結算」。',
+      '如果有訂單還沒付款，先選客人用哪種方式付了。真的還沒付，就選「保留未付款」。',
+      '結算後又有新訂單，就再結算一次。系統問你時選「合併」。選「取代」會蓋掉原本的紀錄。',
+      '前一天忘了結算，首頁會出現紅色提醒，按「結算這一天」就好。系統會記在原本的日期，不用去 Google Sheet 改。',
+    ],
+  },
   {
     title: '商品不單獨點',
     icon: ShoppingBag,
@@ -34,24 +83,6 @@ const sections: Section[] = [
       '客人想用兩種方式付款時，在結帳頁按「新增付款方式」，選第二種。',
       '點其中一個「金額」輸入，另一個會自動算好。',
       '分開付款不會顯示找零，所以現金請輸入要收的金額，不是客人給的鈔票面額。',
-    ],
-  },
-  {
-    title: '晚點再付',
-    icon: Clock,
-    steps: [
-      '結帳時選「待付款」，再按「確認訂單」。',
-      '客人來付錢時，到「訂單」找到那張單，選付款方式，按「收款完成」。',
-    ],
-  },
-  {
-    title: '每天都要結算',
-    icon: BarChart3,
-    steps: [
-      '每天營業結束後，用點餐的同一台裝置，到「今日結算」頁按「今日結算」，看過金額後按「確認結算」。',
-      '如果有訂單還沒付款，先選客人用哪種方式付了。真的還沒付，就選「保留未付款」。',
-      '結算後又有新訂單，就再結算一次。系統問你時選「合併」。選「取代」會蓋掉原本的紀錄。',
-      '前一天忘了結算，首頁會出現紅色提醒，按「結算這一天」就好。系統會記在原本的日期，不用去 Google Sheet 改。',
     ],
   },
   {
