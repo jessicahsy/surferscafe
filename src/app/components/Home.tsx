@@ -54,10 +54,10 @@ export function Home({ today, orders, unclosedDays, onCloseDay, onStart }: Props
         return (
           <div
             key={date}
-            className="flex flex-wrap items-center justify-between gap-4 rounded-[28px] border border-amber-300 bg-amber-50 p-5"
+            className="flex flex-wrap items-center justify-between gap-4 rounded-[28px] border border-rose-300 bg-rose-50 p-5"
           >
             <div>
-              <p className="flex items-center gap-2 font-semibold text-amber-900">
+              <p className="flex items-center gap-2 font-semibold text-rose-700">
                 <AlertTriangle className="h-5 w-5" />
                 {date} 尚未結算
               </p>
