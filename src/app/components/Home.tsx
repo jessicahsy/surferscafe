@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, BookOpen, FlaskConical } from 'lucide-react';
+import { AlertTriangle, BookOpen } from 'lucide-react';
 import type { Order } from '../App';
 import { isUnpaid, orderDateKey, summarizeOrders } from '../orderMath';
 import type { Mode } from './Inventory';
 import { LogSummary } from './LogSummary';
-import { TestModeDialog } from './TestMode';
 import { fetchLatestLog, type DailyLog } from '../sheets';
 
 type Props = {
@@ -15,7 +14,6 @@ type Props = {
   onCloseDay: (date: string) => void;
   onStart: () => void;
   onOpenGuide: () => void;
-  onEnterTest: () => void;
 };
 
 const money = (value: number) => `$${value.toLocaleString()}`;
@@ -28,9 +26,7 @@ export function Home({
   onCloseDay,
   onStart,
   onOpenGuide,
-  onEnterTest,
 }: Props) {
-  const [askingTest, setAskingTest] = useState(false);
   const [log, setLog] = useState<DailyLog | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
 
@@ -121,23 +117,6 @@ export function Home({
       >
         開始點餐
       </button>
-
-      {mode === 'live' && (
-        <div className="pt-6 text-center">
-          <button
-            type="button"
-            onClick={() => setAskingTest(true)}
-            className="inline-flex items-center gap-2 rounded-2xl px-4 py-3 text-sm text-stone-500 transition hover:bg-stone-100"
-          >
-            <FlaskConical className="h-4 w-4" />
-            測試模式
-          </button>
-        </div>
-      )}
-
-      {askingTest && (
-        <TestModeDialog onConfirm={onEnterTest} onCancel={() => setAskingTest(false)} />
-      )}
     </div>
   );
 }

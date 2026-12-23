@@ -540,7 +540,6 @@ function Pos({ mode, hidden = false, onModeChange }: PosProps) {
             onCloseDay={setClosingDate}
             onStart={() => setCurrentView('menu')}
             onOpenGuide={() => setCurrentView('guide')}
-            onEnterTest={() => onModeChange('test')}
           />
         )}
 
