@@ -71,6 +71,9 @@ function soldByItem(orders: LoggedOrder[]) {
   return sold;
 }
 
+/** Orders logged from this hour on were typed in after closing, so their time is not when they were sold. */
+const CLOSING_HOUR = 18;
+
 const tabs = [
   { name: categoryNames.d, prefix: 'd-', unit: '杯' },
   { name: categoryNames.f, prefix: 'f-', unit: '份' },
@@ -123,8 +126,8 @@ function Analysis({ orders, inventory }: AnalysisProps) {
     .sort((a, b) => b[1] - a[1]);
   const highest = ranking[0]?.[1] ?? 1;
 
-  const timed = shown.filter(order => order.hour !== null);
-  const untimed = shown.length - timed.length;
+  const timed = shown.filter(order => order.hour !== null && order.hour < CLOSING_HOUR);
+  const leftOut = shown.length - timed.length;
   const hours = timed.map(order => order.hour!);
   const firstHour = Math.min(...hours);
   const lastHour = Math.max(...hours);
@@ -247,7 +250,7 @@ function Analysis({ orders, inventory }: AnalysisProps) {
       <section className={cardClass}>
         <h3 className="text-lg font-semibold text-stone-900">{period}幾點最忙</h3>
         <p className="mt-1 text-sm text-stone-500">
-          依記錄訂單的時間{untimed > 0 && `，${count(untimed)} 筆沒有時間的訂單不算`}
+          依記錄訂單的時間{leftOut > 0 && `，${count(leftOut)} 筆沒有時間或打烊後才記錄的訂單不算`}
         </p>
         {timed.length === 0 ? (
           <p className="mt-6 text-center text-stone-500">沒有時間紀錄</p>
