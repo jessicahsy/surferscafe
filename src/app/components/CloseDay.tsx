@@ -131,7 +131,11 @@ export function CloseDay({ date, orders, onClose, onDismiss }: Props) {
           aria-describedby={undefined}
           className="fixed left-1/2 top-1/2 z-[100] max-h-[90vh] w-[92vw] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-[28px] bg-white p-6 shadow-2xl"
         >
-          <Dialog.Title className="text-2xl font-semibold tracking-tight text-stone-900">
+          <Dialog.Title
+            className={`text-2xl font-semibold tracking-tight ${
+              existing && !saved ? 'text-rose-700' : 'text-stone-900'
+            }`}
+          >
             {saved ? '記帳成功' : existing ? '當日已有結算紀錄' : '結算'}
           </Dialog.Title>
           <p className="mt-1 text-sm text-stone-500">{date}</p>
@@ -141,7 +145,10 @@ export function CloseDay({ date, orders, onClose, onDismiss }: Props) {
 
             {!saved && existing && (
               <>
-                <p className="text-sm text-stone-600">
+                <p
+                  role="alert"
+                  className="rounded-2xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700"
+                >
                   {existing.settled_at && `上次結算時間 ${existing.settled_at}。`}
                   要將這次的訂單加入原紀錄，還是取代原紀錄？
                 </p>
@@ -157,8 +164,8 @@ export function CloseDay({ date, orders, onClose, onDismiss }: Props) {
             {!saved && !existing && (
               <>
                 {unpaid.length > 0 && (
-                  <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4">
-                    <p className="font-semibold text-amber-900">{unpaid.length} 張訂單尚未付款</p>
+                  <div className="rounded-2xl border border-rose-300 bg-rose-50 p-4">
+                    <p className="font-semibold text-rose-700">{unpaid.length} 張訂單尚未付款</p>
                     <div className="mt-3 space-y-2">
                       {unpaid.map(order => (
                         <label
@@ -201,7 +208,7 @@ export function CloseDay({ date, orders, onClose, onDismiss }: Props) {
             )}
 
             {error && (
-              <p role="alert" className="rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>
+              <p role="alert" className="rounded-2xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">{error}</p>
             )}
           </div>
 
