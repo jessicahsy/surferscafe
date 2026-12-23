@@ -9,7 +9,7 @@ export type Bar = {
   value: number | null;
 };
 
-const money = (value: number) => `${value < 0 ? '-' : ''}$${Math.abs(value).toLocaleString()}`;
+export const money = (value: number) => `${value < 0 ? '-' : ''}$${Math.abs(value).toLocaleString()}`;
 const describe = ({ value }: Bar) => (value === null ? '無紀錄' : money(value));
 
 /** A clean gap between gridlines, giving two or three above zero. */
@@ -112,7 +112,7 @@ export function BarChart({ bars }: { bars: Bar[] }) {
           {bars.map((bar, index) => (
             <span
               key={bar.key}
-              className="absolute -translate-x-1/2 whitespace-nowrap"
+              className="absolute -translate-x-1/2 whitespace-pre text-center"
               style={{ left: `${center(index)}%` }}
             >
               {bar.axisLabel}

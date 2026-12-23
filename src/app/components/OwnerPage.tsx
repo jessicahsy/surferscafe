@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { FlaskConical } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Mode } from './Inventory';
-import { BarChart } from './BarChart';
+import { BarChart, money, type Bar } from './BarChart';
 import { Expenses } from './Expenses';
 import { MonthCard, cardClass, dayTitle, monthTitle, monthsOf, pad } from './MonthCard';
 import { TestModeDialog } from './TestMode';
@@ -11,6 +11,7 @@ import { fetchHistory, type SalesHistory } from '../sheets';
 
 const tabs = [
   ['months', '每月'],
+  ['years', '每年'],
   ['days', '每日'],
   ['expenses', '支出'],
 ] as const;
@@ -138,7 +139,7 @@ function History({ mode, history, onReload, onEnterTest }: HistoryProps) {
               type="button"
               aria-pressed={tab === value}
               onClick={() => setTab(value)}
-              className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
+              className={`rounded-xl px-3 py-2 text-sm font-semibold transition sm:px-4 ${
                 tab === value ? 'bg-stone-900 text-white' : 'text-stone-700 hover:bg-stone-100'
               }`}
             >
@@ -149,6 +150,7 @@ function History({ mode, history, onReload, onEnterTest }: HistoryProps) {
       </div>
 
       {tab === 'months' && <Months months={history.months} />}
+      {tab === 'years' && <Years months={history.months} />}
       {tab === 'days' && <Days days={history.days} />}
       {tab === 'expenses' && (
         <Expenses mode={mode} expenses={history.expenses} onChanged={onReload} />
@@ -174,38 +176,91 @@ function History({ mode, history, onReload, onEnterTest }: HistoryProps) {
 
 const range = (count: number) => Array.from({ length: count }, (_, index) => index);
 
+type Sums = { revenue: number; expense: number };
+
+const measures = [
+  { title: '營業額', of: (sums: Sums) => sums.revenue },
+  { title: '盈餘（營業額 − 支出）', of: (sums: Sums) => sums.revenue - sums.expense },
+];
+
+const yearsOf = (months: SalesHistory['months']) =>
+  [...new Set([...months.keys()].map(month => month.slice(0, 4)))].sort();
+
 /** Revenue and profit for every month, one column per year. */
 function Months({ months }: { months: SalesHistory['months'] }) {
   if (months.size === 0) return <p className="text-stone-500">尚無結算紀錄</p>;
 
-  const years = [...new Set([...months.keys()].map(month => month.slice(0, 4)))].sort();
+  const years = yearsOf(months);
   const keys = years.flatMap(year => range(12).map(index => `${year}-${pad(index + 1)}`));
 
-  const measures = [
-    { title: '營業額', valueOf: (month: string) => months.get(month)?.revenue ?? null },
-    {
-      title: '盈餘（營業額 − 支出）',
-      valueOf: (month: string) => {
-        const sums = months.get(month);
-        return sums ? sums.revenue - sums.expense : null;
-      },
-    },
-  ];
+  return measures.map(measure => {
+    const valueOf = (month: string) => {
+      const sums = months.get(month);
+      return sums ? measure.of(sums) : null;
+    };
 
-  return measures.map(({ title, valueOf }) => (
-    <section key={title} className={cardClass}>
-      <h3 className="text-lg font-semibold text-stone-900">{title}</h3>
-      <BarChart
-        bars={keys.map(month => ({
-          key: month,
-          title: monthTitle(month),
-          axisLabel: month.endsWith('-01') ? month.slice(0, 4) : '',
-          value: valueOf(month),
-        }))}
-      />
-      <YearTable years={years} valueOf={valueOf} />
-    </section>
-  ));
+    return (
+      <section key={measure.title} className={cardClass}>
+        <h3 className="text-lg font-semibold text-stone-900">{measure.title}</h3>
+        <BarChart
+          bars={keys.map(month => ({
+            key: month,
+            title: monthTitle(month),
+            axisLabel: month.endsWith('-01') ? month.slice(0, 4) : '',
+            value: valueOf(month),
+          }))}
+        />
+        <YearTable years={years} valueOf={valueOf} />
+      </section>
+    );
+  });
+}
+
+/** Revenue and profit for every year. */
+function Years({ months }: { months: SalesHistory['months'] }) {
+  if (months.size === 0) return <p className="text-stone-500">尚無結算紀錄</p>;
+
+  const thisYear = String(new Date().getFullYear());
+
+  return measures.map(measure => {
+    const bars = yearsOf(months).map(year => {
+      const unfinished = year === thisYear;
+      const value = [...months]
+        .filter(([month]) => month.startsWith(year))
+        .reduce((sum, [, sums]) => sum + measure.of(sums), 0);
+      return {
+        key: year,
+        title: unfinished ? `${year}（至今）` : year,
+        axisLabel: unfinished ? `${year}\n至今` : year,
+        value,
+      };
+    });
+
+    return (
+      <section key={measure.title} className={cardClass}>
+        <h3 className="text-lg font-semibold text-stone-900">{measure.title}</h3>
+        <BarChart bars={bars} />
+        <AmountList bars={bars} />
+      </section>
+    );
+  });
+}
+
+function AmountList({ bars }: { bars: Bar[] }) {
+  return (
+    <ul className="mt-6 gap-x-10 text-sm sm:columns-2">
+      {bars.map(({ key, title, value }) => (
+        <li key={key} className="flex break-inside-avoid justify-between border-b border-stone-100 py-2">
+          <span className="text-stone-700">{title}</span>
+          <span
+            className={`font-semibold tabular-nums ${(value ?? 0) < 0 ? 'text-rose-700' : 'text-stone-900'}`}
+          >
+            {money(value ?? 0)}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 /** Revenue for each day of one month. */
@@ -236,14 +291,7 @@ function Days({ days }: { days: SalesHistory['days'] }) {
       onMonthChange={setMonth}
     >
       <BarChart key={month} bars={bars} />
-      <ul className="mt-6 gap-x-10 text-sm sm:columns-2">
-        {logged.map(bar => (
-          <li key={bar.key} className="flex break-inside-avoid justify-between border-b border-stone-100 py-2">
-            <span className="text-stone-700">{bar.title}</span>
-            <span className="font-semibold tabular-nums text-stone-900">${bar.value!.toLocaleString()}</span>
-          </li>
-        ))}
-      </ul>
+      <AmountList bars={logged} />
     </MonthCard>
   );
 }
