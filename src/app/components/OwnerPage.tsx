@@ -1,24 +1,24 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight, FlaskConical } from 'lucide-react';
 import type { Mode } from './Inventory';
 import { LogSummary, money, toDetails } from './LogSummary';
 import { TestModeDialog } from './TestMode';
-import { fetchOwnerLogs, groupByMonth, type DailyLog, type MonthlyLog } from '../sheets';
+import { RevenueChart } from './RevenueChart';
+import { toRanges, type Granularity } from '../periods';
+import { fetchOwnerLogs, type DailyLog } from '../sheets';
 
-type Tab = 'days' | 'months';
-
-const tabs: [Tab, string][] = [
-  ['days', '每日'],
-  ['months', '每月'],
+const granularities: [Granularity, string][] = [
+  ['day', '日'],
+  ['week', '週'],
+  ['month', '月'],
+  ['year', '年'],
 ];
 
-const monthLabel = (month: string) => `${month.slice(0, 4)}年${Number(month.slice(5))}月`;
-
-function dayLabel(date: string) {
-  const [year, month, day] = date.split('-').map(Number);
-  const weekday = '日一二三四五六'[new Date(year, month - 1, day).getDay()];
-  return `${month}/${day}（${weekday}）`;
-}
+/** Where the button in an opened row leads: the same period in more detail. */
+const finer: Partial<Record<Granularity, { granularity: Granularity; label: string }>> = {
+  month: { granularity: 'day', label: '查看每日紀錄' },
+  year: { granularity: 'month', label: '查看每月紀錄' },
+};
 
 const codeErrors = {
   wrong: '安全碼不對',
@@ -34,12 +34,12 @@ type Props = {
 
 /** Asks for the code each time it is opened, because helpers share the device. */
 export function OwnerPage({ mode, onEnterTest }: Props) {
-  const [months, setMonths] = useState<MonthlyLog[] | null>(null);
+  const [logs, setLogs] = useState<DailyLog[] | null>(null);
 
-  return months ? (
-    <History months={months} onEnterTest={mode === 'live' ? onEnterTest : undefined} />
+  return logs ? (
+    <History logs={logs} onEnterTest={mode === 'live' ? onEnterTest : undefined} />
   ) : (
-    <CodeForm mode={mode} onUnlock={logs => setMonths(groupByMonth(logs))} />
+    <CodeForm mode={mode} onUnlock={setLogs} />
   );
 }
 
@@ -108,33 +108,41 @@ function CodeForm({ mode, onUnlock }: { mode: Mode; onUnlock: (logs: DailyLog[])
 }
 
 type HistoryProps = {
-  months: MonthlyLog[];
+  logs: DailyLog[];
   /** Left out in test mode, where the banner leads back to live mode. */
   onEnterTest?: () => void;
 };
 
-/** Past daily logs and monthly totals. */
-function History({ months, onEnterTest }: HistoryProps) {
-  const [tab, setTab] = useState<Tab>('days');
-  /** Index into months, which start with the newest. */
-  const [selected, setSelected] = useState(0);
+/** Revenue as a chart, with the logs behind it below. */
+function History({ logs, onEnterTest }: HistoryProps) {
+  const [granularity, setGranularity] = useState<Granularity>('day');
+  /** Null shows the newest range. */
+  const [rangeKey, setRangeKey] = useState<string | null>(null);
   const [askingTest, setAskingTest] = useState(false);
 
-  const current = months[selected];
+  const ranges = useMemo(() => toRanges(logs, granularity), [logs, granularity]);
+  const index = Math.max(0, ranges.findIndex(range => range.key === rangeKey));
+  const current = ranges[index];
+  const detail = finer[granularity];
+
+  const show = (next: Granularity, key: string | null) => {
+    setGranularity(next);
+    setRangeKey(key);
+  };
 
   return (
     <div className="mx-auto max-w-3xl space-y-5 px-4 py-8 md:px-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-2xl font-semibold tracking-tight">老闆專區</h2>
         <div className="flex gap-1 rounded-2xl border border-stone-200 bg-white p-1">
-          {tabs.map(([value, label]) => (
+          {granularities.map(([value, label]) => (
             <button
               key={value}
               type="button"
-              aria-pressed={tab === value}
-              onClick={() => setTab(value)}
-              className={`rounded-xl px-5 py-2 text-sm font-semibold transition ${
-                tab === value ? 'bg-stone-900 text-white' : 'text-stone-700 hover:bg-stone-100'
+              aria-pressed={granularity === value}
+              onClick={() => show(value, null)}
+              className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
+                granularity === value ? 'bg-stone-900 text-white' : 'text-stone-700 hover:bg-stone-100'
               }`}
             >
               {label}
@@ -145,53 +153,53 @@ function History({ months, onEnterTest }: HistoryProps) {
 
       {!current && <p className="text-stone-500">尚無結算紀錄</p>}
 
-      {current && tab === 'days' && (
+      {current && (
         <>
           <div className="rounded-[28px] border border-stone-200 bg-white p-6 shadow-sm">
             <div className="mb-4 flex items-center justify-between">
-              <MonthButton
-                label="上個月"
-                disabled={selected === months.length - 1}
-                onClick={() => setSelected(selected + 1)}
+              <RangeButton
+                label="較早"
+                disabled={index === ranges.length - 1}
+                onClick={() => setRangeKey(ranges[index + 1].key)}
               >
                 <ChevronLeft className="h-5 w-5" />
-              </MonthButton>
-              <h3 className="text-lg font-semibold text-stone-900">{monthLabel(current.month)}</h3>
-              <MonthButton
-                label="下個月"
-                disabled={selected === 0}
-                onClick={() => setSelected(selected - 1)}
+              </RangeButton>
+              <h3 className="text-lg font-semibold text-stone-900">{current.title}</h3>
+              <RangeButton
+                label="較晚"
+                disabled={index === 0}
+                onClick={() => setRangeKey(ranges[index - 1].key)}
               >
                 <ChevronRight className="h-5 w-5" />
-              </MonthButton>
+              </RangeButton>
             </div>
             <LogSummary logs={[{ title: '', log: current.total }]} />
+            <RevenueChart key={`${granularity} ${current.key}`} periods={current.periods} />
           </div>
 
           <ul className="divide-y divide-stone-100 overflow-hidden rounded-[28px] border border-stone-200 bg-white shadow-sm">
-            {current.days.map(log => (
-              <LogRow key={log.date} title={dayLabel(log.date)} log={log} />
-            ))}
+            {[...current.periods].reverse().map(
+              ({ key, title, total, dayCount }) =>
+                total && (
+                  <LogRow
+                    key={key}
+                    title={title}
+                    log={total}
+                    extra={granularity === 'day' ? undefined : ['營業天數', `${dayCount} 天`]}
+                    detail={
+                      detail && {
+                        label: detail.label,
+                        onOpen: () => {
+                          show(detail.granularity, key);
+                          window.scrollTo(0, 0);
+                        },
+                      }
+                    }
+                  />
+                )
+            )}
           </ul>
         </>
-      )}
-
-      {tab === 'months' && months.length > 0 && (
-        <ul className="divide-y divide-stone-100 overflow-hidden rounded-[28px] border border-stone-200 bg-white shadow-sm">
-          {months.map(({ month, total, days }, index) => (
-            <LogRow
-              key={month}
-              title={monthLabel(month)}
-              log={total}
-              extra={['營業天數', `${days.length} 天`]}
-              onOpenDays={() => {
-                setSelected(index);
-                setTab('days');
-                window.scrollTo(0, 0);
-              }}
-            />
-          ))}
-        </ul>
       )}
 
       {onEnterTest && (
@@ -212,14 +220,14 @@ function History({ months, onEnterTest }: HistoryProps) {
   );
 }
 
-type MonthButtonProps = {
+type RangeButtonProps = {
   label: string;
   disabled: boolean;
   onClick: () => void;
   children: ReactNode;
 };
 
-function MonthButton({ label, disabled, onClick, children }: MonthButtonProps) {
+function RangeButton({ label, disabled, onClick, children }: RangeButtonProps) {
   return (
     <button
       type="button"
@@ -237,11 +245,11 @@ type LogRowProps = {
   title: string;
   log: DailyLog;
   extra?: [string, string];
-  onOpenDays?: () => void;
+  detail?: { label: string; onOpen: () => void };
 };
 
-/** One day or month: revenue up front, the breakdown on tap. */
-function LogRow({ title, log, extra, onOpenDays }: LogRowProps) {
+/** One period: revenue up front, the breakdown on tap. */
+function LogRow({ title, log, extra, detail }: LogRowProps) {
   const [expanded, setExpanded] = useState(false);
   const details = [...(extra ? [extra] : []), ...toDetails(log)];
 
@@ -272,13 +280,13 @@ function LogRow({ title, log, extra, onOpenDays }: LogRowProps) {
               </div>
             ))}
           </dl>
-          {onOpenDays && (
+          {detail && (
             <button
               type="button"
-              onClick={onOpenDays}
+              onClick={detail.onOpen}
               className="mt-2 w-full rounded-2xl border border-stone-200 bg-white px-4 py-3 text-sm font-semibold text-stone-700 transition hover:bg-stone-100"
             >
-              查看每日紀錄
+              {detail.label}
             </button>
           )}
         </div>

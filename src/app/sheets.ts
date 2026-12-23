@@ -130,8 +130,8 @@ const AMOUNT_FIELDS = [
   'card_amount',
 ] as const;
 
-/** Adds the logs up under the given date, which can also be a month. */
-function addLogs(date: string, logs: DailyLog[]): DailyLog {
+/** Adds the logs up under the given date, which can also be a longer period. */
+export function addLogs(date: string, logs: DailyLog[]): DailyLog {
   const total = { ...logs[logs.length - 1], date };
   AMOUNT_FIELDS.forEach(field => {
     total[field] = logs.reduce((sum, log) => sum + log[field], 0);
@@ -139,7 +139,8 @@ function addLogs(date: string, logs: DailyLog[]): DailyLog {
   return total;
 }
 
-function groupLogs(logs: DailyLog[], keyOf: (log: DailyLog) => string) {
+/** Newest group first. */
+export function groupLogs(logs: DailyLog[], keyOf: (log: DailyLog) => string) {
   const groups = new Map<string, DailyLog[]>();
   logs.forEach(log => {
     const key = keyOf(log);
@@ -177,15 +178,4 @@ export type OwnerResult =
 export async function fetchOwnerLogs(mode: Mode, code: string): Promise<OwnerResult> {
   const result = await postToSheets<OwnerResult>(mode, { action: 'ownerLogs', code });
   return result.status === 'ok' ? { ...result, logs: toDailyLogs(result.logs) } : result;
-}
-
-export type MonthlyLog = { month: string; total: DailyLog; days: DailyLog[] };
-
-/** Newest month first, with its days in the order given. */
-export function groupByMonth(logs: DailyLog[]): MonthlyLog[] {
-  return groupLogs(logs, log => log.date.slice(0, 7)).map(([month, days]) => ({
-    month,
-    total: addLogs(month, days),
-    days,
-  }));
 }
