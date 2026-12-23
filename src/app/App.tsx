@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Toaster, toast } from 'sonner';
 import { Menu } from './components/Menu';
 import { Checkout } from './components/Checkout';
 import { ActiveOrders } from './components/ActiveOrders';
@@ -6,11 +7,9 @@ import { DailySummary } from './components/DailySummary';
 import { ExpenseEntry } from './components/ExpenseEntry';
 import { LayoutGrid, ClipboardList, BarChart3, DollarSign } from 'lucide-react';
 
-import { fetchInventory, type InventoryItem } from './components/Inventory';
+import { fetchInventory } from './components/Inventory';
 import { getMenuImageUrl } from './images';
-
-const SHEETS_WEBAPP_URL =
-  'https://script.google.com/macros/s/AKfycbxM9M0se5ModS5bvdf0C2H8JbWr3ed4tJDUzsTFV-hiAGw_9uOZ560AJkwR1MiI2jkaxg/exec';
+import { logExpense, logOrder, postToSheets } from './sheets';
 
 const STORAGE_KEYS = {
   orders: 'menu_system_orders_v1',
@@ -154,117 +153,23 @@ function calculateSettlementSummary(orders: Order[]) {
   };
 }
 
-async function logDailySummaryToSheets(summary: {
-  orderCount: number;
-  total: number;
-  cashAmount: number;
-  lineAmount: number;
-  jkoAmount: number;
-  cardAmount: number;
-}) {
-  try {
-    const settledAt = new Date().toLocaleTimeString('en-US', {
+async function logDailySummary(summary: ReturnType<typeof calculateSettlementSummary>) {
+  await postToSheets({
+    action: 'logDailySummary',
+    date: formatLocalDateKey(new Date()),
+    revenue: summary.total,
+    orderCount: summary.orderCount,
+    settledAt: new Date().toLocaleTimeString('en-US', {
       hour: 'numeric',
       minute: '2-digit',
       second: '2-digit',
       hour12: true,
-    });
-
-    const res = await fetch(SHEETS_WEBAPP_URL, {
-      method: 'POST',
-      cache: 'no-store',
-      headers: {
-        'Content-Type': 'text/plain',
-      },
-      body: JSON.stringify({
-        action: 'logDailySummary',
-        date: formatLocalDateKey(new Date()),
-        revenue: summary.total,
-        orderCount: summary.orderCount,
-        settledAt,
-        cashAmount: summary.cashAmount,
-        lineAmount: summary.lineAmount,
-        jkoAmount: summary.jkoAmount,
-        cardAmount: summary.cardAmount,
-      }),
-    });
-
-    const text = await res.text();
-    console.log('logDailySummaryToSheets:', res.status, text);
-    return res.ok;
-  } catch (error) {
-    console.error('Failed to log daily summary:', error);
-    return false;
-  }
-}
-
-async function logOrderToSheets(order: Order) {
-  try {
-    const res = await fetch(SHEETS_WEBAPP_URL, {
-      method: 'POST',
-      cache: 'no-store',
-      headers: {
-        'Content-Type': 'text/plain',
-      },
-      body: JSON.stringify({
-        action: 'logOrder',
-        date: formatLocalDateKey(new Date()),
-        order: {
-          orderId: order.id,
-          orderTotal: order.cafeTotal,
-          items: order.items.map(item => ({
-            itemId: item.id,
-            count: item.quantity,
-          })),
-          payments: order.paymentSplits.map(split => ({
-            method: split.method === '現金'
-              ? 'cash'
-              : split.method === 'LINE Pay'
-                ? 'line'
-                : split.method === '街口支付'
-                  ? 'jko'
-                  : 'card',
-            value: split.amount,
-          })),
-        },
-      }),
-    });
-
-    const text = await res.text();
-    console.log('logOrderToSheets:', res.status, text);
-  } catch (error) {
-    console.error('Failed to log order:', error);
-  }
-}
-
-async function logExpenseToSheets(item: string, amount: number) {
-  try {
-    const date = formatLocalDateKey(new Date());
-    const res = await fetch(SHEETS_WEBAPP_URL, {
-      method: 'POST',
-      cache: 'no-store',
-      headers: {
-        'Content-Type': 'text/plain',
-      },
-      body: JSON.stringify({
-        action: 'logExpense',
-        date,
-        Date: date,
-        Amount: amount,
-        Item: item,
-        expense: {
-          item,
-          amount,
-        },
-      }),
-    });
-
-    const text = await res.text();
-    console.log('logExpenseToSheets:', res.status, text);
-  } catch (error) {
-    console.error('Failed to log expense:', error);
-    throw error;
-  }
+    }),
+    cashAmount: summary.cashAmount,
+    lineAmount: summary.lineAmount,
+    jkoAmount: summary.jkoAmount,
+    cardAmount: summary.cardAmount,
+  });
 }
 
 export default function App() {
@@ -386,53 +291,19 @@ export default function App() {
     setCurrentView('orders');
 
     if (newOrder.status !== '待付款') {
-      await logOrderToSheets(newOrder);
+      await reportOrderLog(newOrder);
     }
   };
 
-async function logDailySummaryToSheets(summary: {
-  orderCount: number;
-  total: number;
-  cashAmount: number;
-  lineAmount: number;
-  jkoAmount: number;
-  cardAmount: number;
-}) {
-  try {
-    const settledAt = new Date().toLocaleTimeString('en-US', {
-      hour: 'numeric',
-      minute: '2-digit',
-      second: '2-digit',
-      hour12: true,
-    });
-
-    const res = await fetch(SHEETS_WEBAPP_URL, {
-      method: 'POST',
-      cache: 'no-store',
-      headers: {
-        'Content-Type': 'text/plain',
-      },
-      body: JSON.stringify({
-        action: 'logDailySummary',
-        date: formatLocalDateKey(new Date()),
-        revenue: summary.total,
-        orderCount: summary.orderCount,
-        settledAt,
-        cashAmount: summary.cashAmount,
-        lineAmount: summary.lineAmount,
-        jkoAmount: summary.jkoAmount,
-        cardAmount: summary.cardAmount,
-      }),
-    });
-
-    const text = await res.text();
-    console.log('logDailySummaryToSheets:', res.status, text);
-    return res.ok;
-  } catch (error) {
-    console.error('Failed to log daily summary:', error);
-    return false;
-  }
-}
+  const reportOrderLog = async (order: Order) => {
+    try {
+      await logOrder(order);
+      toast.success(`訂單 ${order.id} 已記錄`);
+    } catch (error) {
+      console.error('Failed to log order:', error);
+      toast.error(`訂單 ${order.id} 未能寫入 Google Sheet`);
+    }
+  };
 
   const updateOrderStatus = (
     orderId: string,
@@ -487,7 +358,7 @@ async function logDailySummaryToSheets(summary: {
 
     const settledOrder = orders.find(order => order.id === orderId);
     if (settledOrder?.status === '待付款') {
-      await logOrderToSheets({
+      await reportOrderLog({
         ...settledOrder,
         paymentSplits: [{ method, amount: settledOrder.cafeTotal }],
         status: '完成',
@@ -503,7 +374,13 @@ async function logDailySummaryToSheets(summary: {
     if (!confirmed) return;
 
     const summary = calculateSettlementSummary(orders);
-    const success = await logDailySummaryToSheets(summary);
+    let success = true;
+    try {
+      await logDailySummary(summary);
+    } catch (error) {
+      console.error('Failed to log daily summary:', error);
+      success = false;
+    }
 
     setSettlementPopup({
       open: true,
@@ -660,7 +537,8 @@ async function logDailySummaryToSheets(summary: {
         {currentView === 'expense' && (
           <ExpenseEntry
             onSubmit={async (item, amount) => {
-              await logExpenseToSheets(item, amount);
+              await logExpense(formatLocalDateKey(new Date()), item, amount);
+              toast.success('支出已記錄');
               setCurrentView('menu');
             }}
             onCancel={() => setCurrentView('menu')}
@@ -704,6 +582,8 @@ async function logDailySummaryToSheets(summary: {
         </div>
       )}
       </main>
+
+      <Toaster position="top-center" richColors />
     </div>
   );
 }
