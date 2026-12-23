@@ -347,7 +347,7 @@ function Overview({ history: { months, days }, measure, onMeasureChange }: Overv
 
         <div className="mt-6 flex gap-4 text-sm text-stone-700">
           <span className="flex items-center gap-1.5">
-            <span className="h-3 w-3 rounded-sm bg-sky-700" />
+            <span className="h-3 w-3 rounded-sm bg-caramel" />
             {year}
           </span>
           {hasLastYear && (

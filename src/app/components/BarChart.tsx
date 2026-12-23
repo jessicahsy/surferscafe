@@ -18,8 +18,6 @@ type Props = {
   /** The key of the bar that stays marked after it is tapped. */
   selected?: string | null;
   onSelect?: (key: string) => void;
-  /** For bars without parts. */
-  color?: string;
   /** How a value is written above the chart. */
   format?: (value: number) => string;
   /** How a value is written beside the gridlines, if shorter. */
@@ -36,7 +34,7 @@ export function axisStep(highest: number) {
 }
 
 /** Bars rather than a line, because a line would suggest sales on days without any. */
-export function BarChart({ bars, selected = null, onSelect, color, format = money, axisFormat = format }: Props) {
+export function BarChart({ bars, selected = null, onSelect, format = money, axisFormat = format }: Props) {
   const amount = (value: number | null) => (value === null ? '無紀錄' : format(value));
   const describe = ({ value, previous }: Bar) =>
     previous === undefined ? amount(value) : `${amount(value)}（去年 ${amount(previous)}）`;
@@ -55,10 +53,10 @@ export function BarChart({ bars, selected = null, onSelect, color, format = mone
   const size = (value: number) => (Math.abs(value) / (top - bottom)) * 100;
   const position = (value: number) => ((value - bottom) / (top - bottom)) * 100;
 
-  const column = (value: number, className: string, background?: string) => (
+  const column = (value: number, className: string) => (
     <span
       className={`absolute max-w-6 ${value < 0 ? 'rounded-b-sm' : 'rounded-t-sm'} ${className}`}
-      style={{ bottom: `${position(Math.min(0, value))}%`, height: `${size(value)}%`, background }}
+      style={{ bottom: `${position(Math.min(0, value))}%`, height: `${size(value)}%` }}
     />
   );
 
@@ -130,8 +128,7 @@ export function BarChart({ bars, selected = null, onSelect, color, format = mone
                   ? stack(bar.value ?? 0, bar.parts)
                   : column(
                       bar.value ?? 0,
-                      compares ? 'left-1/2 right-[12%] ml-px bg-sky-700' : 'inset-x-px mx-auto bg-sky-700',
-                      color
+                      compares ? 'left-1/2 right-[12%] ml-px bg-caramel' : 'inset-x-px mx-auto bg-caramel'
                     )}
               </button>
             ))}
