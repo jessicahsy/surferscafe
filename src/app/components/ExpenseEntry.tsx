@@ -24,7 +24,6 @@ export function ExpenseEntry({ onSubmit, onCancel }: Props) {
       await onSubmit(item.trim(), parsedAmount);
       setItem('');
       setAmount('');
-      setStatus('支出已記錄。');
     } catch (error) {
       console.error(error);
       setStatus('儲存失敗，請稍後再試。');
@@ -91,7 +90,14 @@ export function ExpenseEntry({ onSubmit, onCancel }: Props) {
               </button>
             </div>
 
-            {status && <p className="text-sm text-stone-600">{status}</p>}
+            {status && (
+              <p
+                role="alert"
+                className="rounded-2xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700"
+              >
+                {status}
+              </p>
+            )}
           </div>
         </div>
       </div>
