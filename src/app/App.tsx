@@ -289,8 +289,18 @@ export default function App() {
     );
   };
 
-  const removeOrder = (orderId: string) => {
-    setOrders(prev => prev.filter(order => order.id !== orderId));
+  /** Cancels an order. If it was paid, the sheet gets a matching negative row. */
+  const removeOrder = async (order: Order): Promise<boolean> => {
+    try {
+      if (!isUnpaid(order)) await logOrder(order, { refund: true });
+      setOrders(prev => prev.filter(o => o.id !== order.id));
+      toast.success(isUnpaid(order) ? `訂單 ${order.id} 已取消` : `訂單 ${order.id} 已取消並記錄退款`);
+      return true;
+    } catch (error) {
+      console.error('Failed to log refund:', error);
+      toast.error(`退款未能寫入 Google Sheet，訂單 ${order.id} 尚未取消`);
+      return false;
+    }
   };
 
   const updateOrderPaymentMethod = async (
