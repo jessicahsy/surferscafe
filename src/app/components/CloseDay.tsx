@@ -104,7 +104,7 @@ export function CloseDay({ date, orders, onClose, onDismiss }: Props) {
           <p className="mt-1 text-sm text-stone-500">{date}</p>
 
           <div className="mt-4 space-y-4">
-            {saved && <LogSummary logs={[{ title: '營業額', log: saved }]} />}
+            {saved && <LogSummary logs={[{ title: '', log: saved }]} />}
 
             {!saved && existing && (
               <>
@@ -117,8 +117,8 @@ export function CloseDay({ date, orders, onClose, onDismiss }: Props) {
                 </p>
                 <LogSummary
                   logs={[
-                    { title: '原紀錄營業額', log: existing },
-                    { title: '這次營業額', log: toLog(date, summary) },
+                    { title: '原紀錄', log: existing },
+                    { title: '這次', log: toLog(date, summary) },
                   ]}
                 />
               </>
@@ -166,7 +166,7 @@ export function CloseDay({ date, orders, onClose, onDismiss }: Props) {
                   </div>
                 )}
 
-                <LogSummary logs={[{ title: '營業額', log: toLog(date, summary) }]} />
+                <LogSummary logs={[{ title: '', log: toLog(date, summary) }]} />
               </>
             )}
 
