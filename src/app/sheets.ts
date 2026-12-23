@@ -56,8 +56,9 @@ export async function logOrder(order: Order, { refund = false } = {}) {
       orderId: order.id,
       orderTotal: order.cafeTotal * sign,
       items: order.items.map(item => ({
-        itemId: item.id,
+        itemId: item.menuItemId ?? item.id,
         count: item.quantity,
+        ...(item.menuItemId ? { price: item.price, memo: item.memo || '' } : {}),
       })),
       payments: cafePayments(order).map(split => ({
         method: methodCodes[split.method],

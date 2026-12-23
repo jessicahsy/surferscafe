@@ -2,10 +2,12 @@ import { useMemo, useState } from 'react';
 import * as Tabs from '@radix-ui/react-tabs';
 import { Coffee, Sandwich, ShoppingBag, Minus, Plus, ImageIcon, CreditCard } from 'lucide-react';
 import type { CartItem, MenuItem, MenuCategory } from '../App';
+import { OtherItemDialog } from './OtherItemDialog';
 
 type Props = {
   menuItems: MenuItem[];
   addToCart: (item: MenuItem) => void;
+  addOtherToCart: (item: MenuItem, price: number, memo: string) => void;
   cart: CartItem[];
   updateQuantity: (itemId: string, quantity: number) => void;
   onCheckout: () => void;
@@ -16,6 +18,7 @@ type Props = {
 export function Menu({
   menuItems,
   addToCart,
+  addOtherToCart,
   cart,
   updateQuantity,
   onCheckout,
@@ -24,12 +27,18 @@ export function Menu({
 }: Props) {
   const [activeTab, setActiveTab] = useState<MenuCategory>('飲品');
 
+  const [otherItem, setOtherItem] = useState<MenuItem | null>(null);
+
+  const isOther = (item: MenuItem) => item.id.endsWith('-other');
+  const selectItem = (item: MenuItem) => (isOther(item) ? setOtherItem(item) : addToCart(item));
+
   const filteredItems = useMemo(
     () => menuItems.filter(item => item.category === activeTab),
     [activeTab, menuItems]
   );
 
-  const getItemQuantity = (itemId: string) => cart.find(i => i.id === itemId)?.quantity || 0;
+  const getItemQuantity = (itemId: string) => 
+    cart.filter(i => (i.menuItemId ?? i.id) === itemId).reduce((sum, i) => sum + i.quantity, 0);
 
   const renderCard = (item: MenuItem) => {
     const quantity = getItemQuantity(item.id);
@@ -39,11 +48,11 @@ export function Menu({
         key={item.id}
         role="button"
         tabIndex={0}
-        onClick={() => addToCart(item)}
+        onClick={() => selectItem(item)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
-            addToCart(item);
+            selectItem(item);
           }
         }}
         className={`group relative flex cursor-pointer flex-col overflow-hidden rounded-3xl border bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${
@@ -67,7 +76,9 @@ export function Menu({
             <div>
               <h3 className="text-[15px] font-semibold leading-tight text-stone-900">{item.name}</h3>
             </div>
-            <span className="shrink-0 text-base font-semibold text-stone-900">${item.price}</span>
+            <span className="shrink-0 text-base font-semibold text-stone-900">
+              {isOther(item) ? '自訂' : `$${item.price}`}
+            </span>
           </div>
 
           <div className="mt-auto">{null}</div>
@@ -143,6 +154,7 @@ export function Menu({
                     <div className="flex items-start justify-between gap-3">
                       <div>
                         <h3 className="font-semibold text-stone-900">{item.name}</h3>
+                        {item.memo && <p className="text-sm text-stone-700">{item.memo}</p>}
                         <p className="text-sm text-stone-500">${item.price}</p>
                       </div>
 
@@ -162,6 +174,7 @@ export function Menu({
 
                           <button
                             type="button"
+                            hidden={Boolean(item.menuItemId)}
                             onClick={() => updateQuantity(item.id, item.quantity + 1)}
                             className="flex h-9 w-9 items-center justify-center rounded-2xl border border-stone-200 bg-stone-50 text-stone-700 transition hover:bg-stone-100"
                           >
@@ -202,6 +215,16 @@ export function Menu({
           </aside>
         </div>
       </Tabs.Root>
+
+      {otherItem && (
+        <OtherItemDialog
+          onAdd={(price, memo) => {
+            addOtherToCart(otherItem, price, memo);
+            setOtherItem(null);
+          }}
+          onCancel={() => setOtherItem(null)}
+        />
+      )}
     </div>
   );
 }
