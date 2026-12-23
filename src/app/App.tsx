@@ -261,7 +261,6 @@ export default function App() {
   const reportOrderLog = async (order: Order) => {
     try {
       await logOrder(order);
-      toast.success(`訂單 ${order.id} 已記錄`);
     } catch (error) {
       console.error('Failed to log order:', error);
       toast.error(`訂單 ${order.id} 未能寫入 Google Sheet`);
