@@ -77,6 +77,8 @@ function soldByItem(orders: LoggedOrder[]) {
 
 const BEST_SELLERS = 5;
 
+const ACCENT = '#b8652f';
+
 /** Orders logged from this hour on were typed in after closing, so their time is not when they were sold. */
 const CLOSING_HOUR = 18;
 
@@ -175,8 +177,8 @@ function Analysis({ orders, revenue, inventory }: AnalysisProps) {
                   <span className="w-24 shrink-0 break-words text-stone-900">{names.get(id) ?? id}</span>
                   <span className="h-4 min-w-0 flex-1">
                     <span
-                      className="block h-full min-w-0.5 rounded-r bg-sky-700"
-                      style={{ width: `${(sold / highest) * 100}%` }}
+                      className="block h-full min-w-0.5 rounded-r"
+                      style={{ width: `${(sold / highest) * 100}%`, background: ACCENT }}
                     />
                   </span>
                   <span className="w-12 shrink-0 whitespace-nowrap text-right font-semibold tabular-nums text-stone-900">
@@ -202,6 +204,7 @@ function Analysis({ orders, revenue, inventory }: AnalysisProps) {
                     })}
                     format={value => `${count(value)}${tab.unit}`}
                     axisFormat={count}
+                    color={ACCENT}
                     selected={month}
                   />
                 )}
@@ -217,7 +220,7 @@ function Analysis({ orders, revenue, inventory }: AnalysisProps) {
               title="繁忙時段"
               lines={[
                 { name: '訂單', color: '#1c1917', values: ordersByHour },
-                { name: '品項', color: '#257de0', values: byHour.map(itemCount) },
+                { name: '品項', color: ACCENT, values: byHour.map(itemCount) },
               ]}
               labels={hours.map(String)}
               initial={ordersByHour.indexOf(Math.max(...ordersByHour))}
@@ -235,6 +238,7 @@ function Analysis({ orders, revenue, inventory }: AnalysisProps) {
         <section className={`min-w-0 ${cardClass}`}>
           <h3 className="text-lg font-semibold text-stone-900">平均每日收入</h3>
           <BarChart
+            color={ACCENT}
             bars={weekdays.map((weekday, index) => {
               const amounts = monthRevenue
                 .filter(({ date }) => weekdayOf(date) === index)

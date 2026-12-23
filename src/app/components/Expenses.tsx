@@ -276,12 +276,15 @@ export function Expenses({ mode, expenses, monthlySums, onChanged, onBack }: Pro
                     }`}
                   >
                     <span className="w-20 shrink-0 text-sm text-stone-500 sm:w-24">{dayTitle(expense.date)}</span>
-                    <span className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-3">
-                      <span className="block min-w-0 flex-1 break-words text-stone-900">{expense.item}</span>
-                      <span className="flex shrink-0 items-center gap-1.5 text-xs text-stone-500 sm:w-24 sm:text-sm">
-                        <span className="h-2.5 w-2.5 rounded-sm" style={{ background: category.color }} />
-                        {category.name}
+                    <span className="min-w-0 flex-1">
+                      {/* The highlight says the category. 40 is a quarter of the full colour. */}
+                      <span
+                        className="box-decoration-clone break-words rounded-lg px-2 py-1 text-stone-900"
+                        style={{ background: `${category.color}40` }}
+                      >
+                        {expense.item}
                       </span>
+                      <span className="sr-only">{category.name}</span>
                     </span>
                     <span className="w-16 shrink-0 text-right font-semibold tabular-nums text-stone-900">
                       ${expense.amount.toLocaleString()}

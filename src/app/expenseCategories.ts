@@ -3,12 +3,12 @@ export type ExpenseCategory = {
   color: string;
 };
 
-// These stay apart for colour-blind readers when they touch in this order.
+// These stay apart for colour-blind readers in any order.
 export const expenseCategories: ExpenseCategory[] = [
-  { name: '飲料原料', color: '#257de0' },
-  { name: '食物原料', color: '#f47230' },
-  { name: '包材耗材', color: '#00b894' },
-  { name: '設備/其他', color: '#f2a600' },
+  { name: '飲料原料', color: '#8f4720' },
+  { name: '食物原料', color: '#e5a02d' },
+  { name: '包材耗材', color: '#55a06a' },
+  { name: '設備/其他', color: '#8d5a9c' },
 ];
 
 /**
