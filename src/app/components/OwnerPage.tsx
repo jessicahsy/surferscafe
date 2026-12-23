@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { ChevronLeft, ChevronRight, FlaskConical, Package, ReceiptText } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, FlaskConical, Package, ReceiptText, Table2 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Mode } from './Inventory';
 import { Items, type ItemsProps } from './Items';
@@ -28,6 +28,14 @@ const measures: Measure[] = [
   { name: '支出', of: sums => sums.expense, moreIsBetter: false, tint: '120 113 108' },
   { name: '利潤', of: sums => sums.revenue - sums.expense, moreIsBetter: true, tint: '5 150 105' },
 ];
+
+const yearsOf = (months: SalesHistory['months']) =>
+  [...new Set([...months.keys()].map(month => month.slice(0, 4)))].sort();
+
+const valueOf = (months: SalesHistory['months'], month: string, { of }: Measure) => {
+  const sums = months.get(month);
+  return sums ? of(sums) : null;
+};
 
 /** Keeps helpers from opening the page by accident. It is not security: this code is public. */
 const OWNER_CODE = '261';
@@ -141,8 +149,20 @@ type HistoryProps = {
 };
 
 function History({ mode, history, items, onReload, onEnterTest }: HistoryProps) {
-  const [page, setPage] = useState<'history' | 'items' | 'expenses'>('history');
+  const [page, setPage] = useState<'history' | 'years' | 'items' | 'expenses'>('history');
+  const [measure, setMeasure] = useState(measures[0]);
   const [askingTest, setAskingTest] = useState(false);
+
+  if (page === 'years') {
+    return (
+      <AllYears
+        months={history.months}
+        measure={measure}
+        onMeasureChange={setMeasure}
+        onBack={() => setPage('history')}
+      />
+    );
+  }
 
   if (page === 'items') {
     return <Items mode={mode} {...items} onBack={() => setPage('history')} />;
@@ -161,15 +181,21 @@ function History({ mode, history, items, onReload, onEnterTest }: HistoryProps) 
 
   return (
     <div className="mx-auto max-w-3xl space-y-5 px-4 py-8 md:px-6">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-2xl font-semibold tracking-tight">營業紀錄</h2>
-        <div className="flex gap-3">
+        <div className="flex gap-2 sm:gap-3">
+          {history.months.size > 0 && (
+            <button type="button" onClick={() => setPage('years')} className={buttonClass}>
+              <Table2 className="hidden h-4 w-4 sm:block" />
+              總覽
+            </button>
+          )}
           <button type="button" onClick={() => setPage('items')} className={buttonClass}>
-            <Package className="h-4 w-4" />
+            <Package className="hidden h-4 w-4 sm:block" />
             品項管理
           </button>
           <button type="button" onClick={() => setPage('expenses')} className={buttonClass}>
-            <ReceiptText className="h-4 w-4" />
+            <ReceiptText className="hidden h-4 w-4 sm:block" />
             支出記錄
           </button>
         </div>
@@ -178,7 +204,7 @@ function History({ mode, history, items, onReload, onEnterTest }: HistoryProps) 
       {history.months.size === 0 ? (
         <p className="text-stone-500">尚無結算紀錄</p>
       ) : (
-        <Overview history={history} />
+        <Overview history={history} measure={measure} onMeasureChange={setMeasure} />
       )}
 
       {onEnterTest && (
@@ -201,11 +227,60 @@ function History({ mode, history, items, onReload, onEnterTest }: HistoryProps) 
 
 const range = (count: number) => Array.from({ length: count }, (_, index) => index);
 
-/** One year against the year before, then every year side by side. */
-function Overview({ history: { months, days } }: { history: SalesHistory }) {
-  const years = [...new Set([...months.keys()].map(month => month.slice(0, 4)))].sort();
+type MeasureProps = {
+  measure: Measure;
+  onMeasureChange: (measure: Measure) => void;
+};
+
+type AllYearsProps = MeasureProps & {
+  months: SalesHistory['months'];
+  onBack: () => void;
+};
+
+/** Every month of every year in one table. */
+function AllYears({ months, measure, onMeasureChange, onBack }: AllYearsProps) {
+  return (
+    <div className="mx-auto max-w-3xl space-y-5 px-4 py-8 md:px-6">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-2xl font-semibold tracking-tight">總覽</h2>
+        <button type="button" onClick={onBack} className={buttonClass}>
+          <ArrowLeft className="h-4 w-4" />
+          返回
+        </button>
+      </div>
+
+      <section className={cardClass}>
+        <div className="grid grid-cols-3 gap-1 rounded-2xl bg-stone-100 p-1">
+          {measures.map(option => (
+            <button
+              key={option.name}
+              type="button"
+              aria-pressed={option === measure}
+              onClick={() => onMeasureChange(option)}
+              className={`rounded-xl py-3 font-semibold transition ${
+                option === measure ? 'bg-stone-900 text-white' : 'text-stone-700 hover:bg-stone-200'
+              }`}
+            >
+              {option.name}
+            </button>
+          ))}
+        </div>
+        <YearTable
+          years={yearsOf(months)}
+          valueOf={month => valueOf(months, month, measure)}
+          tint={measure.tint}
+        />
+      </section>
+    </div>
+  );
+}
+
+type OverviewProps = MeasureProps & { history: SalesHistory };
+
+/** One year against the year before, and the days of a tapped month. */
+function Overview({ history: { months, days }, measure, onMeasureChange }: OverviewProps) {
+  const years = yearsOf(months);
   const [year, setYear] = useState(years[years.length - 1]);
-  const [measure, setMeasure] = useState(measures[0]);
   const [month, setMonth] = useState<string | null>(null);
   const [detailsRef, scrollToDetails] = useScrollTo<HTMLDivElement>();
 
@@ -215,13 +290,9 @@ function Overview({ history: { months, days } }: { history: SalesHistory }) {
   const yearIndex = years.indexOf(year);
   const hasLastYear = years.includes(lastYear);
 
-  const valueOf = (key: string, { of }: Measure) => {
-    const sums = months.get(key);
-    return sums ? of(sums) : null;
-  };
   /** Adds up the first months of a year. */
   const total = (of: Measure, inYear: string, count = 12) =>
-    range(count).reduce((sum, index) => sum + (valueOf(`${inYear}-${pad(index + 1)}`, of) ?? 0), 0);
+    range(count).reduce((sum, index) => sum + (valueOf(months, `${inYear}-${pad(index + 1)}`, of) ?? 0), 0);
 
   // This month is not over, so comparing it with a whole month would look like a drop.
   const comparedMonths = isThisYear ? now.getMonth() : 12;
@@ -263,7 +334,7 @@ function Overview({ history: { months, days } }: { history: SalesHistory }) {
               key={option.name}
               type="button"
               aria-pressed={option === measure}
-              onClick={() => setMeasure(option)}
+              onClick={() => onMeasureChange(option)}
               className={`min-w-0 rounded-2xl border-2 p-2.5 text-left transition md:p-4 ${
                 option === measure
                   ? 'border-stone-900 bg-white'
@@ -306,8 +377,8 @@ function Overview({ history: { months, days } }: { history: SalesHistory }) {
               key,
               title: `${index + 1}月`,
               axisLabel: String(index + 1),
-              value: valueOf(key, measure),
-              previous: hasLastYear ? valueOf(`${lastYear}-${pad(index + 1)}`, measure) : undefined,
+              value: valueOf(months, key, measure),
+              previous: hasLastYear ? valueOf(months, `${lastYear}-${pad(index + 1)}`, measure) : undefined,
             };
           })}
           selected={month}
@@ -335,13 +406,6 @@ function Overview({ history: { months, days } }: { history: SalesHistory }) {
           )}
         </div>
       )}
-
-      <YearTable
-        title={`歷年比較：${measure.name}`}
-        years={years}
-        valueOf={key => valueOf(key, measure)}
-        tint={measure.tint}
-      />
     </>
   );
 }

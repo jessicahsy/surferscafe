@@ -1,9 +1,4 @@
-import { useState } from 'react';
-import { ChevronDown } from 'lucide-react';
-import { cardClass } from './MonthCard';
-
 type Props = {
-  title: string;
   years: string[];
   /** Takes a month as yyyy-MM. Null when nothing was logged. */
   valueOf: (month: string) => number | null;
@@ -15,28 +10,8 @@ const LOSS_TINT = '225 29 72';
 
 const months = Array.from({ length: 12 }, (_, index) => index + 1);
 
-/** The table behind a button, because it is long and rarely needed. */
-export function YearTable({ title, ...table }: Props) {
-  const [open, setOpen] = useState(false);
-
-  return (
-    <section className={cardClass}>
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen(prev => !prev)}
-        className="flex w-full items-center justify-between text-left text-lg font-semibold text-stone-900"
-      >
-        {title}
-        <ChevronDown className={`h-5 w-5 text-stone-500 transition-transform ${open ? 'rotate-180' : ''}`} />
-      </button>
-      {open && <Table {...table} />}
-    </section>
-  );
-}
-
 /** Months down and years across, with totals, like the summary in the Google Sheet. */
-function Table({ years, valueOf, tint }: Omit<Props, 'title'>) {
+export function YearTable({ years, valueOf, tint }: Props) {
   const value = (year: string, month: number) => valueOf(`${year}-${String(month).padStart(2, '0')}`);
   const sum = (values: (number | null)[]) =>
     values.some(entry => entry !== null)
