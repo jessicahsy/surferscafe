@@ -312,16 +312,21 @@ export default function App() {
     }
   };
 
+  // Guards against a second tap while the first request is still running.
+  const pendingPayments = useRef(new Set<string>());
+
   const updateOrderPaymentMethod = async (
     orderId: string,
     method: PaidMethod
   ) => {
     const order = orders.find(o => o.id === orderId);
-    if (!order || !isUnpaid(order)) return;
+    if (!order || !isUnpaid(order) || pendingPayments.current.has(orderId)) return;
+    pendingPayments.current.add(orderId);
 
     const paid = payOrder(order, method);
     setOrders(prev => prev.map(o => (o.id === orderId ? paid : o)));
     await reportOrderLog(paid);
+    pendingPayments.current.delete(orderId);
   };
 
   const closeOrders = async (date: string, newlyPaid: Order[], mode: CloseMode) => {
