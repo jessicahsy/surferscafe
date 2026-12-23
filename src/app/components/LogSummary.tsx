@@ -5,6 +5,8 @@ import type { DailyLog } from '../sheets';
 type Props = {
   /** One log with an empty title, or two titled logs to compare side by side. */
   logs: { title: string; log: DailyLog }[];
+  /** Show the breakdown without a toggle. */
+  alwaysOpen?: boolean;
 };
 
 const money = (value: number) => `$${value.toLocaleString()}`;
@@ -19,8 +21,8 @@ function toDetails(log: DailyLog): [string, string][] {
   ];
 }
 
-/** Revenue up front, with the breakdown hidden until it is asked for. */
-export function LogSummary({ logs }: Props) {
+/** Revenue up front, with the breakdown hidden until it is asked for unless `alwaysOpen`. */
+export function LogSummary({ logs, alwaysOpen = false }: Props) {
   const [expanded, setExpanded] = useState(false);
 
   const details = logs.map(({ log }) => toDetails(log));
@@ -44,18 +46,20 @@ export function LogSummary({ logs }: Props) {
         </p>
       )}
 
-      <button
-        type="button"
-        aria-expanded={expanded}
-        onClick={() => setExpanded(prev => !prev)}
-        className="mt-2 flex w-full items-center justify-center gap-1 rounded-xl py-2 text-sm font-medium text-stone-500 transition hover:bg-stone-50"
-      >
-        {expanded ? '收起明細' : '查看明細'}
-        <ChevronDown className={`h-4 w-4 transition-transform ${expanded ? 'rotate-180' : ''}`} />
-      </button>
+      {!alwaysOpen && (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(prev => !prev)}
+          className="mt-2 flex w-full items-center justify-center gap-1 rounded-xl py-2 text-sm font-medium text-stone-500 transition hover:bg-stone-50"
+        >
+          {expanded ? '收起明細' : '查看明細'}
+          <ChevronDown className={`h-4 w-4 transition-transform ${expanded ? 'rotate-180' : ''}`} />
+        </button>
+      )}
 
-      {expanded && (
-        <table className="w-full text-sm text-stone-700">
+      {(alwaysOpen || expanded) && (
+        <table className="mt-2 w-full text-sm text-stone-700">
           {logs.length > 1 && (
             <thead>
               <tr className="text-stone-500">
