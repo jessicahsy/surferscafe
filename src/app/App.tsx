@@ -9,6 +9,14 @@ import { LayoutGrid, ClipboardList, BarChart3, DollarSign } from 'lucide-react';
 
 import { fetchInventory } from './components/Inventory';
 import { getMenuImageUrl } from './images';
+import {
+  formatLocalDateKey,
+  isUnpaid,
+  payOrder,
+  summarizeOrders,
+  type DaySummary,
+  type PaidMethod,
+} from './orderMath';
 import { logExpense, logOrder, postToSheets } from './sheets';
 
 const STORAGE_KEYS = {
@@ -110,50 +118,7 @@ function readStoredNextOrderNumber(): number {
   }
 }
 
-function formatLocalDateKey(date: Date) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
-function calculateSettlementSummary(orders: Order[]) {
-  const completedOrders = orders.filter(order => order.status === '完成');
-
-  const paymentTotals: Record<'現金' | 'LINE Pay' | '街口支付' | '刷卡', number> = {
-    現金: 0,
-    'LINE Pay': 0,
-    '街口支付': 0,
-    刷卡: 0,
-  };
-
-  completedOrders.forEach(order => {
-    order.paymentSplits.forEach(split => {
-      const amount = Number(split.amount) || 0;
-
-      if (split.method === '現金') {
-        paymentTotals['現金'] += amount;
-      } else if (split.method === 'LINE Pay') {
-        paymentTotals['LINE Pay'] += amount;
-      } else if (split.method === '街口支付') {
-        paymentTotals['街口支付'] += amount;
-      } else if (split.method === '刷卡') {
-        paymentTotals['刷卡'] += amount;
-      }
-    });
-  });
-
-  return {
-    orderCount: completedOrders.length,
-    total: completedOrders.reduce((sum, order) => sum + order.cafeTotal, 0),
-    cashAmount: paymentTotals['現金'],
-    lineAmount: paymentTotals['LINE Pay'],
-    jkoAmount: paymentTotals['街口支付'],
-    cardAmount: paymentTotals['刷卡'],
-  };
-}
-
-async function logDailySummary(summary: ReturnType<typeof calculateSettlementSummary>) {
+async function logDailySummary(summary: DaySummary) {
   await postToSheets({
     action: 'logDailySummary',
     date: formatLocalDateKey(new Date()),
@@ -165,10 +130,10 @@ async function logDailySummary(summary: ReturnType<typeof calculateSettlementSum
       second: '2-digit',
       hour12: true,
     }),
-    cashAmount: summary.cashAmount,
-    lineAmount: summary.lineAmount,
-    jkoAmount: summary.jkoAmount,
-    cardAmount: summary.cardAmount,
+    cashAmount: summary.payments['現金'],
+    lineAmount: summary.payments['LINE Pay'],
+    jkoAmount: summary.payments['街口支付'],
+    cardAmount: summary.payments['刷卡'],
   });
 }
 
@@ -342,28 +307,14 @@ export default function App() {
 
   const updateOrderPaymentMethod = async (
     orderId: string,
-    method: Exclude<PaymentMethod, '待付款' | '轉帳'>
+    method: PaidMethod
   ) => {
-    setOrders(prev =>
-      prev.map(order =>
-        order.id === orderId
-          ? {
-              ...order,
-              paymentSplits: [{ method, amount: order.cafeTotal }],
-              status: '完成',
-            }
-          : order
-      )
-    );
+    const order = orders.find(o => o.id === orderId);
+    if (!order || !isUnpaid(order)) return;
 
-    const settledOrder = orders.find(order => order.id === orderId);
-    if (settledOrder?.status === '待付款') {
-      await reportOrderLog({
-        ...settledOrder,
-        paymentSplits: [{ method, amount: settledOrder.cafeTotal }],
-        status: '完成',
-      });
-    }
+    const paid = payOrder(order, method);
+    setOrders(prev => prev.map(o => (o.id === orderId ? paid : o)));
+    await reportOrderLog(paid);
   };
 
   const settleToday = async () => {
@@ -373,7 +324,7 @@ export default function App() {
 
     if (!confirmed) return;
 
-    const summary = calculateSettlementSummary(orders);
+    const summary = summarizeOrders(orders);
     let success = true;
     try {
       await logDailySummary(summary);
@@ -387,10 +338,10 @@ export default function App() {
       success,
       orderCount: summary.orderCount,
       total: summary.total,
-      cashAmount: summary.cashAmount,
-      lineAmount: summary.lineAmount,
-      jkoAmount: summary.jkoAmount,
-      cardAmount: summary.cardAmount,
+      cashAmount: summary.payments['現金'],
+      lineAmount: summary.payments['LINE Pay'],
+      jkoAmount: summary.payments['街口支付'],
+      cardAmount: summary.payments['刷卡'],
     });
 
     setOrders([]);

@@ -1,5 +1,6 @@
 import type { Order } from './App';
 import { SHEETS_WEBAPP_URL } from './components/Inventory';
+import { cafePayments } from './orderMath';
 
 /** Apps Script answers 200 even when it fails, so the body has to be checked too. */
 export async function postToSheets<T>(payload: Record<string, unknown>): Promise<T> {
@@ -24,6 +25,7 @@ const methodCodes: Record<string, string> = {
   刷卡: 'card',
 };
 
+/** Logs café sales only, so an order's total always equals its payments. */
 export async function logOrder(order: Order) {
   await postToSheets({
     action: 'logOrder',
@@ -34,7 +36,7 @@ export async function logOrder(order: Order) {
         itemId: item.id,
         count: item.quantity,
       })),
-      payments: order.paymentSplits.map(split => ({
+      payments: cafePayments(order).map(split => ({
         method: methodCodes[split.method],
         amount: split.amount,
       })),

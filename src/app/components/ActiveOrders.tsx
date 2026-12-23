@@ -2,14 +2,13 @@ import { useMemo, useState } from 'react';
 import { Clock, Trash2, X } from 'lucide-react';
 import { format } from 'date-fns';
 import * as Dialog from '@radix-ui/react-dialog';
-import type { Order, PaymentMethod } from '../App';
-
-type ActualPaymentMethod = Exclude<PaymentMethod, '待付款' | '轉帳'>;
+import type { Order } from '../App';
+import { PAID_METHODS, unpaidAmount, type PaidMethod } from '../orderMath';
 
 type Props = {
   orders: Order[];
   updateOrderStatus: (orderId: string, status: '製作中' | '完成' | '待付款') => void;
-  updateOrderPaymentMethod: (orderId: string, method: ActualPaymentMethod) => Promise<void>;
+  updateOrderPaymentMethod: (orderId: string, method: PaidMethod) => Promise<void>;
   updateOrderMemo: (orderId: string, itemId: string, memo: string) => void;
   removeOrder: (orderId: string) => void;
 };
@@ -32,10 +31,10 @@ export function ActiveOrders({
   const [showCompleted, setShowCompleted] = useState(false);
   const [orderToDelete, setOrderToDelete] = useState<Order | null>(null);
   const [selectedPaymentMethods, setSelectedPaymentMethods] = useState<
-    Record<string, ActualPaymentMethod>
+    Record<string, PaidMethod>
   >({});
 
-  const paymentOptions: ActualPaymentMethod[] = ['現金', 'LINE Pay', '街口支付', '刷卡'];
+  const paymentOptions = PAID_METHODS;
 
   const activeOrders = useMemo(
     () =>
@@ -149,14 +148,14 @@ export function ActiveOrders({
         <div className="mt-3 flex flex-col gap-2">
           {order.status === '待付款' ? (
             <div className="space-y-2">
-              <label className="block text-sm font-medium text-stone-500">選擇付款方式</label>
+              <label className="block text-sm font-medium text-stone-500">應收 ${unpaidAmount(order)} · 選擇付款方式</label>
               <div className="flex gap-2">
                 <select
                   value={selectedPaymentMethods[order.id] ?? paymentOptions[0]}
                   onChange={e =>
                     setSelectedPaymentMethods(prev => ({
                       ...prev,
-                      [order.id]: e.target.value as ActualPaymentMethod,
+                      [order.id]: e.target.value as PaidMethod,
                     }))
                   }
                   className="flex-1 rounded-2xl border border-stone-200 bg-white px-4 py-3 text-stone-900 outline-none focus:border-stone-400"
