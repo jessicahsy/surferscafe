@@ -2,16 +2,15 @@ import { useMemo, useState } from 'react';
 import { Clock, Trash2, X } from 'lucide-react';
 import { format } from 'date-fns';
 import * as Dialog from '@radix-ui/react-dialog';
-import type { Order, PaymentMethod } from '../App';
-
-type ActualPaymentMethod = Exclude<PaymentMethod, '待付款' | '轉帳'>;
+import type { Order } from '../App';
+import { PAID_METHODS, amountDue, isUnpaid, unpaidAmount, type PaidMethod } from '../orderMath';
 
 type Props = {
   orders: Order[];
   updateOrderStatus: (orderId: string, status: '製作中' | '完成' | '待付款') => void;
-  updateOrderPaymentMethod: (orderId: string, method: ActualPaymentMethod) => Promise<void>;
+  updateOrderPaymentMethod: (orderId: string, method: PaidMethod) => Promise<void>;
   updateOrderMemo: (orderId: string, itemId: string, memo: string) => void;
-  removeOrder: (orderId: string) => void;
+  removeOrder: (order: Order) => Promise<boolean>;
 };
 
 type EditingMemoState = {
@@ -32,10 +31,11 @@ export function ActiveOrders({
   const [showCompleted, setShowCompleted] = useState(false);
   const [orderToDelete, setOrderToDelete] = useState<Order | null>(null);
   const [selectedPaymentMethods, setSelectedPaymentMethods] = useState<
-    Record<string, ActualPaymentMethod>
+    Record<string, PaidMethod>
   >({});
 
-  const paymentOptions: ActualPaymentMethod[] = ['現金', 'LINE Pay', '街口支付', '刷卡'];
+  const paymentOptions = PAID_METHODS;
+  const [deleting, setDeleting] = useState(false);
 
   const activeOrders = useMemo(
     () =>
@@ -62,10 +62,11 @@ export function ActiveOrders({
     setMemoText('');
   };
 
-  const confirmDeleteOrder = () => {
-    if (!orderToDelete) return;
-    removeOrder(orderToDelete.id);
-    setOrderToDelete(null);
+  const confirmDeleteOrder = async () => {
+    if (!orderToDelete || deleting) return;
+    setDeleting(true);
+    if (await removeOrder(orderToDelete)) setOrderToDelete(null);
+    setDeleting(false);
   };
 
   const OrderCard = ({ order }: { order: Order }) => {
@@ -149,14 +150,14 @@ export function ActiveOrders({
         <div className="mt-3 flex flex-col gap-2">
           {order.status === '待付款' ? (
             <div className="space-y-2">
-              <label className="block text-sm font-medium text-stone-500">選擇付款方式</label>
+              <label className="block text-sm font-medium text-stone-500">應收 ${unpaidAmount(order)} · 選擇付款方式</label>
               <div className="flex gap-2">
                 <select
                   value={selectedPaymentMethods[order.id] ?? paymentOptions[0]}
                   onChange={e =>
                     setSelectedPaymentMethods(prev => ({
                       ...prev,
-                      [order.id]: e.target.value as ActualPaymentMethod,
+                      [order.id]: e.target.value as PaidMethod,
                     }))
                   }
                   className="flex-1 rounded-2xl border border-stone-200 bg-white px-4 py-3 text-stone-900 outline-none focus:border-stone-400"
@@ -326,8 +327,14 @@ export function ActiveOrders({
           <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[92vw] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-[28px] border border-stone-200 bg-white p-5 shadow-2xl">
             <div className="mb-4 flex items-start justify-between gap-4">
               <div>
-                <Dialog.Title className="text-lg font-semibold text-stone-900">刪除訂單</Dialog.Title>
-                <p className="text-sm text-stone-500">確定要刪除 {orderToDelete?.id} 嗎？此動作無法復原。</p>
+                <Dialog.Title className="text-lg font-semibold text-stone-900">取消訂單</Dialog.Title>
+                <p className="text-sm text-stone-500">確定要取消 {orderToDelete?.id} 嗎？此動作無法復原。</p>
+                {orderToDelete && !isUnpaid(orderToDelete) && (
+                  <p className="mt-2 text-sm font-semibold text-rose-700">
+                    請退款 ${amountDue(orderToDelete)}（
+                    {orderToDelete.paymentSplits.map(s => `${s.method} $${s.amount}`).join('、')}）
+                  </p>
+                )}
               </div>
 
               <Dialog.Close className="rounded-full p-2 text-stone-500 transition hover:bg-stone-100 hover:text-stone-900">
@@ -338,14 +345,15 @@ export function ActiveOrders({
             <div className="mt-4 flex gap-2">
               <Dialog.Close asChild>
                 <button className="flex-1 rounded-2xl border border-stone-200 bg-white px-4 py-3 font-semibold text-stone-700 transition hover:bg-stone-100">
-                  取消
+                  返回
                 </button>
               </Dialog.Close>
               <button
                 onClick={confirmDeleteOrder}
+                disabled={deleting}
                 className="flex-1 rounded-2xl bg-rose-600 px-4 py-3 font-semibold text-white transition hover:bg-rose-700"
               >
-                確認刪除
+                {deleting ? '處理中…' : '確認取消訂單'}
               </button>
             </div>
           </Dialog.Content>

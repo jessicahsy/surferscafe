@@ -1,0 +1,123 @@
+import type { Order } from './App';
+import { SHEETS_WEBAPP_URL } from './components/Inventory';
+import { cafePayments, formatLocalDateKey, orderDateKey, type DaySummary } from './orderMath';
+
+export type DailyLog = {
+  date: string;
+  orders_count: number;
+  revenue: number;
+  cash_amount: number;
+  line_amount: number;
+  jko_amount: number;
+  card_amount: number;
+  settled_at: string;
+};
+
+export type CloseMode = 'check' | 'combine' | 'overwrite';
+
+export type CloseResult =
+  | { status: 'created' | 'combined' | 'overwritten' | 'already_logged'; saved: DailyLog }
+  | { status: 'conflict'; existing: DailyLog };
+
+/** Apps Script answers 200 even when it fails, so the body has to be checked too. */
+async function postToSheets<T>(payload: Record<string, unknown>): Promise<T> {
+  const res = await fetch(SHEETS_WEBAPP_URL, {
+    method: 'POST',
+    cache: 'no-store',
+    headers: { 'Content-Type': 'text/plain' },
+    body: JSON.stringify(payload),
+  });
+
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+  const body = await res.json();
+  if (!body?.ok) throw new Error(body?.error || 'Unexpected response');
+  return body.result as T;
+}
+
+const methodCodes: Record<string, string> = {
+  現金: 'cash',
+  'LINE Pay': 'line',
+  街口支付: 'jko',
+  刷卡: 'card',
+};
+
+/** Logs café sales only. A refund is the same order again with negative amounts. */
+export async function logOrder(order: Order, { refund = false } = {}) {
+  const sign = refund ? -1 : 1;
+
+  await postToSheets({
+    action: 'logOrder',
+    date: orderDateKey(order),
+    order: {
+      orderId: order.id,
+      orderTotal: order.cafeTotal * sign,
+      items: order.items.map(item => ({
+        itemId: item.menuItemId ?? item.id,
+        count: item.quantity,
+        ...(item.menuItemId ? { price: item.price, memo: item.memo || '' } : {}),
+      })),
+      payments: cafePayments(order).map(split => ({
+        method: methodCodes[split.method],
+        amount: split.amount * sign,
+      })),
+    },
+  });
+}
+
+export async function logExpense(item: string, amount: number) {
+  await postToSheets({
+    action: 'logExpense',
+    date: formatLocalDateKey(new Date()),
+    item,
+    amount,
+  });
+}
+
+/**
+ * Uses its own action so that an Apps Script without it answers "Unknown action"
+ * and writes nothing, instead of overwriting the day's log.
+ */
+export async function closeDay(
+  date: string,
+  closeId: string,
+  summary: DaySummary,
+  mode: CloseMode
+): Promise<CloseResult> {
+  return postToSheets<CloseResult>({
+    action: 'closeDay',
+    mode,
+    date,
+    closeId,
+    settledAt: new Date().toLocaleTimeString('en-US', {
+      hour: 'numeric',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: true,
+    }),
+    orderCount: summary.orderCount,
+    revenue: summary.total,
+    cashAmount: summary.payments['現金'],
+    lineAmount: summary.payments['LINE Pay'],
+    jkoAmount: summary.payments['街口支付'],
+    cardAmount: summary.payments['刷卡'],
+  });
+}
+
+function toDateKey(value: string) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? value : formatLocalDateKey(parsed);
+}
+
+export async function fetchLatestLog(): Promise<DailyLog | null> {
+  const res = await fetch(`${SHEETS_WEBAPP_URL}?action=daily_summary`, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+  const rows = await res.json();
+  if (!Array.isArray(rows)) throw new Error('Unexpected response');
+
+  return (rows as DailyLog[])
+    .map(row => ({ ...row, date: toDateKey(row.date) }))
+    .reduce<DailyLog | null>((latest, row) => (!latest || row.date >= latest.date ? row : latest), null);
+}

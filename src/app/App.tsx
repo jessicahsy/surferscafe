@@ -1,16 +1,26 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Toaster, toast } from 'sonner';
 import { Menu } from './components/Menu';
 import { Checkout } from './components/Checkout';
 import { ActiveOrders } from './components/ActiveOrders';
 import { DailySummary } from './components/DailySummary';
 import { ExpenseEntry } from './components/ExpenseEntry';
-import { LayoutGrid, ClipboardList, BarChart3, DollarSign } from 'lucide-react';
+import { Home } from './components/Home';
+import { CloseDay } from './components/CloseDay';
+import { House, LayoutGrid, ClipboardList, BarChart3, DollarSign } from 'lucide-react';
 
-import { fetchInventory, type InventoryItem } from './components/Inventory';
+import { fetchInventory } from './components/Inventory';
 import { getMenuImageUrl } from './images';
-
-const SHEETS_WEBAPP_URL =
-  'https://script.google.com/macros/s/AKfycbxM9M0se5ModS5bvdf0C2H8JbWr3ed4tJDUzsTFV-hiAGw_9uOZ560AJkwR1MiI2jkaxg/exec';
+import {
+  findUnclosedDays,
+  formatLocalDateKey,
+  isUnpaid,
+  orderDateKey,
+  payOrder,
+  summarizeOrders,
+  type PaidMethod,
+} from './orderMath';
+import { closeDay, logExpense, logOrder, type CloseMode } from './sheets';
 
 const STORAGE_KEYS = {
   orders: 'menu_system_orders_v1',
@@ -31,6 +41,8 @@ export type MenuItem = {
 export type CartItem = MenuItem & {
   quantity: number;
   memo?: string;
+  /** Set on 其他 lines, which each have their own id and price. */
+  menuItemId?: string;
 };
 
 export type PaymentMethod =
@@ -58,21 +70,10 @@ export type Order = {
 };
 
 
-type View = 'menu' | 'checkout' | 'orders' | 'summary' | 'expense';
+type View = 'home' | 'menu' | 'checkout' | 'orders' | 'summary' | 'expense';
 
 type StoredOrder = Omit<Order, 'timestamp'> & {
   timestamp: string;
-};
-
-type SettlementPopup = {
-  open: boolean;
-  success: boolean;
-  orderCount: number;
-  total: number;
-  cashAmount: number;
-  lineAmount: number;
-  jkoAmount: number;
-  cardAmount: number;
 };
 
 function toStoredOrder(order: Order): StoredOrder {
@@ -111,171 +112,30 @@ function readStoredNextOrderNumber(): number {
   }
 }
 
-function formatLocalDateKey(date: Date) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
-function calculateSettlementSummary(orders: Order[]) {
-  const completedOrders = orders.filter(order => order.status === '完成');
-
-  const paymentTotals: Record<'現金' | 'LINE Pay' | '街口支付' | '刷卡', number> = {
-    現金: 0,
-    'LINE Pay': 0,
-    '街口支付': 0,
-    刷卡: 0,
-  };
-
-  completedOrders.forEach(order => {
-    order.paymentSplits.forEach(split => {
-      const amount = Number(split.amount) || 0;
-
-      if (split.method === '現金') {
-        paymentTotals['現金'] += amount;
-      } else if (split.method === 'LINE Pay') {
-        paymentTotals['LINE Pay'] += amount;
-      } else if (split.method === '街口支付') {
-        paymentTotals['街口支付'] += amount;
-      } else if (split.method === '刷卡') {
-        paymentTotals['刷卡'] += amount;
-      }
-    });
-  });
-
-  return {
-    orderCount: completedOrders.length,
-    total: completedOrders.reduce((sum, order) => sum + order.cafeTotal, 0),
-    cashAmount: paymentTotals['現金'],
-    lineAmount: paymentTotals['LINE Pay'],
-    jkoAmount: paymentTotals['街口支付'],
-    cardAmount: paymentTotals['刷卡'],
-  };
-}
-
-async function logDailySummaryToSheets(summary: {
-  orderCount: number;
-  total: number;
-  cashAmount: number;
-  lineAmount: number;
-  jkoAmount: number;
-  cardAmount: number;
-}) {
-  try {
-    const settledAt = new Date().toLocaleTimeString('en-US', {
-      hour: 'numeric',
-      minute: '2-digit',
-      second: '2-digit',
-      hour12: true,
-    });
-
-    const res = await fetch(SHEETS_WEBAPP_URL, {
-      method: 'POST',
-      cache: 'no-store',
-      headers: {
-        'Content-Type': 'text/plain',
-      },
-      body: JSON.stringify({
-        action: 'logDailySummary',
-        date: formatLocalDateKey(new Date()),
-        revenue: summary.total,
-        orderCount: summary.orderCount,
-        settledAt,
-        cashAmount: summary.cashAmount,
-        lineAmount: summary.lineAmount,
-        jkoAmount: summary.jkoAmount,
-        cardAmount: summary.cardAmount,
-      }),
-    });
-
-    const text = await res.text();
-    console.log('logDailySummaryToSheets:', res.status, text);
-    return res.ok;
-  } catch (error) {
-    console.error('Failed to log daily summary:', error);
-    return false;
-  }
-}
-
-async function logOrderToSheets(order: Order) {
-  try {
-    const res = await fetch(SHEETS_WEBAPP_URL, {
-      method: 'POST',
-      cache: 'no-store',
-      headers: {
-        'Content-Type': 'text/plain',
-      },
-      body: JSON.stringify({
-        action: 'logOrder',
-        date: formatLocalDateKey(new Date()),
-        order: {
-          orderId: order.id,
-          orderTotal: order.cafeTotal,
-          items: order.items.map(item => ({
-            itemId: item.id,
-            count: item.quantity,
-          })),
-          payments: order.paymentSplits.map(split => ({
-            method: split.method === '現金'
-              ? 'cash'
-              : split.method === 'LINE Pay'
-                ? 'line'
-                : split.method === '街口支付'
-                  ? 'jko'
-                  : 'card',
-            value: split.amount,
-          })),
-        },
-      }),
-    });
-
-    const text = await res.text();
-    console.log('logOrderToSheets:', res.status, text);
-  } catch (error) {
-    console.error('Failed to log order:', error);
-  }
-}
-
-async function logExpenseToSheets(item: string, amount: number) {
-  try {
-    const date = formatLocalDateKey(new Date());
-    const res = await fetch(SHEETS_WEBAPP_URL, {
-      method: 'POST',
-      cache: 'no-store',
-      headers: {
-        'Content-Type': 'text/plain',
-      },
-      body: JSON.stringify({
-        action: 'logExpense',
-        date,
-        Date: date,
-        Amount: amount,
-        Item: item,
-        expense: {
-          item,
-          amount,
-        },
-      }),
-    });
-
-    const text = await res.text();
-    console.log('logExpenseToSheets:', res.status, text);
-  } catch (error) {
-    console.error('Failed to log expense:', error);
-    throw error;
-  }
-}
-
 export default function App() {
-  const [currentView, setCurrentView] = useState<View>('menu');
+  const [currentView, setCurrentView] = useState<View>('home');
   const [cart, setCart] = useState<CartItem[]>([]);
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
   const [orders, setOrders] = useState<Order[]>(() => readStoredOrders());
   const [nextOrderNumber, setNextOrderNumber] = useState<number>(() =>
     readStoredNextOrderNumber()
   );
-  const [settlementPopup, setSettlementPopup] = useState<SettlementPopup | null>(null);
+  const [today, setToday] = useState(() => formatLocalDateKey(new Date()));
+  const [closingDate, setClosingDate] = useState<string | null>(null);
+
+  // The app often stays open overnight, so check for a new day while it runs.
+  useEffect(() => {
+    const checkDate = () => setToday(formatLocalDateKey(new Date()));
+    const timer = window.setInterval(checkDate, 60_000);
+    window.addEventListener('focus', checkDate);
+    document.addEventListener('visibilitychange', checkDate);
+
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', checkDate);
+      document.removeEventListener('visibilitychange', checkDate);
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -305,6 +165,13 @@ export default function App() {
 
       return [...prev, { ...item, quantity: 1 }];
     });
+  };
+
+  const addOtherToCart = (item: MenuItem, price: number, memo: string) => {
+    setCart(prev => [
+      ...prev,
+      { ...item, id: `${item.id}~${Date.now()}`, menuItemId: item.id, price, memo, quantity: 1 },
+    ]);
   };
 
   const updateCartQuantity = (itemId: string, quantity: number) => {
@@ -386,53 +253,9 @@ export default function App() {
     setCurrentView('orders');
 
     if (newOrder.status !== '待付款') {
-      await logOrderToSheets(newOrder);
+      await reportOrderLog(newOrder);
     }
   };
-
-async function logDailySummaryToSheets(summary: {
-  orderCount: number;
-  total: number;
-  cashAmount: number;
-  lineAmount: number;
-  jkoAmount: number;
-  cardAmount: number;
-}) {
-  try {
-    const settledAt = new Date().toLocaleTimeString('en-US', {
-      hour: 'numeric',
-      minute: '2-digit',
-      second: '2-digit',
-      hour12: true,
-    });
-
-    const res = await fetch(SHEETS_WEBAPP_URL, {
-      method: 'POST',
-      cache: 'no-store',
-      headers: {
-        'Content-Type': 'text/plain',
-      },
-      body: JSON.stringify({
-        action: 'logDailySummary',
-        date: formatLocalDateKey(new Date()),
-        revenue: summary.total,
-        orderCount: summary.orderCount,
-        settledAt,
-        cashAmount: summary.cashAmount,
-        lineAmount: summary.lineAmount,
-        jkoAmount: summary.jkoAmount,
-        cardAmount: summary.cardAmount,
-      }),
-    });
-
-    const text = await res.text();
-    console.log('logDailySummaryToSheets:', res.status, text);
-    return res.ok;
-  } catch (error) {
-    console.error('Failed to log daily summary:', error);
-    return false;
-  }
-}
 
   const updateOrderStatus = (
     orderId: string,
@@ -465,68 +288,72 @@ async function logDailySummaryToSheets(summary: {
     );
   };
 
-  const removeOrder = (orderId: string) => {
-    setOrders(prev => prev.filter(order => order.id !== orderId));
-  };
-
-  const updateOrderPaymentMethod = async (
-    orderId: string,
-    method: Exclude<PaymentMethod, '待付款' | '轉帳'>
-  ) => {
-    setOrders(prev =>
-      prev.map(order =>
-        order.id === orderId
-          ? {
-              ...order,
-              paymentSplits: [{ method, amount: order.cafeTotal }],
-              status: '完成',
-            }
-          : order
-      )
-    );
-
-    const settledOrder = orders.find(order => order.id === orderId);
-    if (settledOrder?.status === '待付款') {
-      await logOrderToSheets({
-        ...settledOrder,
-        paymentSplits: [{ method, amount: settledOrder.cafeTotal }],
-        status: '完成',
-      });
+  const reportOrderLog = async (order: Order) => {
+    try {
+      await logOrder(order);
+      toast.success(`訂單 ${order.id} 已記錄`);
+    } catch (error) {
+      console.error('Failed to log order:', error);
+      toast.error(`訂單 ${order.id} 未能寫入 Google Sheet，結算時仍會計入`);
     }
   };
 
-  const settleToday = async () => {
-    const confirmed = window.confirm(
-      '確定要進行今日結算嗎？這將清除目前畫面並重置編號。'
-    );
+  // Guards against a second tap while the first request is still running.
+  const pendingOrderIds = useRef(new Set<string>());
 
-    if (!confirmed) return;
-
-    const summary = calculateSettlementSummary(orders);
-    const success = await logDailySummaryToSheets(summary);
-
-    setSettlementPopup({
-      open: true,
-      success,
-      orderCount: summary.orderCount,
-      total: summary.total,
-      cashAmount: summary.cashAmount,
-      lineAmount: summary.lineAmount,
-      jkoAmount: summary.jkoAmount,
-      cardAmount: summary.cardAmount,
-    });
-
-    setOrders([]);
-    setCart([]);
-    setNextOrderNumber(1);
-    setCurrentView('menu');
+  /** Cancels an order. If it was paid, the sheet gets a matching negative row. */
+  const removeOrder = async (order: Order): Promise<boolean> => {
+    if (pendingOrderIds.current.has(order.id)) return false;
+    pendingOrderIds.current.add(order.id);
 
     try {
-      localStorage.removeItem(STORAGE_KEYS.orders);
-      localStorage.removeItem(STORAGE_KEYS.nextOrderNumber);
+      if (!isUnpaid(order)) await logOrder(order, { refund: true });
+      setOrders(prev => prev.filter(o => o.id !== order.id));
+      toast.success(isUnpaid(order) ? `訂單 ${order.id} 已取消` : `訂單 ${order.id} 已取消並記錄退款`);
+      return true;
     } catch (error) {
-      console.error('Failed to clear local storage:', error);
+      console.error('Failed to log refund:', error);
+      toast.error(`退款未能寫入 Google Sheet，訂單 ${order.id} 尚未取消`);
+      return false;
+    } finally {
+      pendingOrderIds.current.delete(order.id);
     }
+  };
+
+  const updateOrderPaymentMethod = async (orderId: string, method: PaidMethod) => {
+    const order = orders.find(o => o.id === orderId);
+    if (!order || !isUnpaid(order) || pendingOrderIds.current.has(orderId)) return;
+    pendingOrderIds.current.add(orderId);
+
+    const paid = payOrder(order, method);
+    setOrders(prev => prev.map(o => (o.id === orderId ? paid : o)));
+    await reportOrderLog(paid);
+    pendingOrderIds.current.delete(orderId);
+  };
+
+  const closeOrders = async (date: string, newlyPaid: Order[], mode: CloseMode) => {
+    const paidById = new Map(newlyPaid.map(order => [order.id, order]));
+    const current = orders.map(order => paidById.get(order.id) ?? order);
+
+    if (newlyPaid.length > 0) {
+      setOrders(current);
+      await Promise.all(newlyPaid.map(reportOrderLog));
+    }
+
+    const closing = current.filter(order => orderDateKey(order) === date && !isUnpaid(order));
+    // The same orders always give the same id, so a retry after a lost reply is not added twice.
+    const closeId = closing.map(order => `${order.id}@${order.timestamp.getTime()}`).join();
+    const result = await closeDay(date, closeId, summarizeOrders(closing), mode);
+
+    if (result.status !== 'conflict') {
+      const remaining = current.filter(order => !closing.includes(order));
+      setOrders(remaining);
+      // Orders are looked up by number, so only restart once none are left.
+      if (remaining.length === 0) setNextOrderNumber(1);
+      setCurrentView('home');
+    }
+
+    return result;
   };
 
   const cartTotal = useMemo(
@@ -539,6 +366,16 @@ async function logDailySummaryToSheets(summary: {
     [cart]
   );
 
+  const unclosedDays = useMemo(() => findUnclosedDays(orders, today), [orders, today]);
+
+  // Bring up an unclosed day when a new day starts, unless an order is being taken.
+  const seenDay = useRef(today);
+  useEffect(() => {
+    if (seenDay.current === today || cart.length > 0) return;
+    seenDay.current = today;
+    setCurrentView('home');
+  }, [today, cart.length]);
+
   const pendingOrderCount = useMemo(
     () => orders.filter(order => order.status !== '完成').length,
     [orders]
@@ -549,6 +386,24 @@ async function logDailySummaryToSheets(summary: {
       {currentView !== 'checkout' && (
         <header className="sticky top-0 z-50 border-b border-stone-200 bg-[#f6f1e8]/95 backdrop-blur">
           <div className="mx-auto flex max-w-[1600px] items-center gap-3 px-4 py-3 md:px-6">
+            <button
+              onClick={() => setCurrentView('home')}
+              className={`relative flex items-center gap-2 rounded-2xl px-4 py-3 text-sm font-semibold transition ${
+                currentView === 'home'
+                  ? 'bg-stone-900 text-white shadow'
+                  : 'bg-white text-stone-700 hover:bg-stone-100'
+              }`}
+            >
+              <House className="h-4 w-4" />
+              首頁
+
+              {unclosedDays.length > 0 && (
+                <span className="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-500 px-1.5 text-xs font-bold text-white">
+                  !
+                </span>
+              )}
+            </button>
+
             <button
               onClick={() => setCurrentView('menu')}
               className={`relative flex items-center gap-2 rounded-2xl px-4 py-3 text-sm font-semibold transition ${
@@ -611,6 +466,7 @@ async function logDailySummaryToSheets(summary: {
 
             <div className="ml-auto">
               {cartCount > 0 &&
+                currentView !== 'home' &&
                 currentView !== 'orders' &&
                 currentView !== 'summary' && (
                   <button
@@ -626,10 +482,21 @@ async function logDailySummaryToSheets(summary: {
       )}
 
       <main className="mx-auto max-w-[1600px]">
+        {currentView === 'home' && (
+          <Home
+            today={today}
+            orders={orders}
+            unclosedDays={unclosedDays}
+            onCloseDay={setClosingDate}
+            onStart={() => setCurrentView('menu')}
+          />
+        )}
+
         {currentView === 'menu' && (
           <Menu
             menuItems={menuItems}
             addToCart={addToCart}
+            addOtherToCart={addOtherToCart}
             cart={cart}
             updateQuantity={updateCartQuantity}
             onCheckout={() => setCurrentView('checkout')}
@@ -660,7 +527,8 @@ async function logDailySummaryToSheets(summary: {
         {currentView === 'expense' && (
           <ExpenseEntry
             onSubmit={async (item, amount) => {
-              await logExpenseToSheets(item, amount);
+              await logExpense(item, amount);
+              toast.success('支出已記錄');
               setCurrentView('menu');
             }}
             onCancel={() => setCurrentView('menu')}
@@ -670,40 +538,22 @@ async function logDailySummaryToSheets(summary: {
         {currentView === 'summary' && (
           <DailySummary
             orders={orders}
-            onSettleToday={settleToday}
+            onSettleToday={() => setClosingDate(today)}
           />
         )}
 
-      {settlementPopup?.open && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/45 px-4">
-          <div className="w-full max-w-md rounded-[28px] bg-white p-6 shadow-2xl">
-            <h3 className="text-2xl font-semibold tracking-tight text-stone-900">
-              {settlementPopup.success ? '記帳成功' : '記帳失敗'}
-            </h3>
-
-            <div className="mt-4 space-y-1 text-sm text-stone-600">
-              <p>訂單數：{settlementPopup.orderCount}</p>
-              <p>總金額：${settlementPopup.total.toLocaleString()}</p>
-            </div>
-
-            <div className="mt-4 space-y-1 text-sm text-stone-500">
-              <p>現金：${settlementPopup.cashAmount.toLocaleString()}</p>
-              <p>LINE Pay：${settlementPopup.lineAmount.toLocaleString()}</p>
-              <p>街口支付：${settlementPopup.jkoAmount.toLocaleString()}</p>
-              <p>刷卡：${settlementPopup.cardAmount.toLocaleString()}</p>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setSettlementPopup(null)}
-              className="mt-5 w-full rounded-2xl bg-stone-900 px-4 py-3 font-semibold text-white transition hover:bg-stone-800"
-            >
-              確定
-            </button>
-          </div>
-        </div>
-      )}
       </main>
+
+      {closingDate && (
+        <CloseDay
+          date={closingDate}
+          orders={orders.filter(order => orderDateKey(order) === closingDate)}
+          onClose={(paid, mode) => closeOrders(closingDate, paid, mode)}
+          onDismiss={() => setClosingDate(null)}
+        />
+      )}
+
+      <Toaster position="top-center" richColors />
     </div>
   );
 }

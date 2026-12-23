@@ -10,7 +10,8 @@ SurfersCafe is a point-of-sale style ordering interface for a café menu. It sup
 - Multiple payment methods including `現金`, `LINE Pay`, `街口支付`, `刷卡`, and deferred pay (`待付款`)
 - Pending orders displayed as `待付款` until payment is completed
 - Active order management and memo editing
-- Daily summary and settlement view
+- Daily summary and settlement view. Every paid order counts; merchandise (`商品`) is in neither revenue nor payments
+- Opening page with the latest daily log and a warning for days that were never closed
 - Local persistence using `localStorage`
 
 ## Tech stack
@@ -29,6 +30,9 @@ SurfersCafe is a point-of-sale style ordering interface for a café menu. It sup
 - `src/app/components/Checkout.tsx` — checkout flow and payment split UI
 - `src/app/components/ActiveOrders.tsx` — active/completed order list and settlement actions
 - `src/app/components/DailySummary.tsx` — revenue summary and daily settlement
+- `src/app/orderMath.ts` — revenue and payment calculations
+- `src/app/sheets.ts` — requests to the Google Sheet
+- `apps-script/Code.gs` — source copy of the Apps Script; paste it into the sheet's script editor and deploy a new version after changing it
 - `src/app/components/Menu.tsx` — menu listing and cart controls
 - `src/app/styles/` — CSS and theme files
 
