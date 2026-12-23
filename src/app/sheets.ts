@@ -1,5 +1,5 @@
 import type { Order } from './App';
-import { webAppUrl, type Mode } from './components/Inventory';
+import { webAppUrl, type InventoryItem, type Mode } from './components/Inventory';
 import { cafePayments, formatLocalDateKey, orderDateKey, type DaySummary } from './orderMath';
 
 export type DailyLog = {
@@ -224,5 +224,27 @@ export async function changeExpense(
     row: expense.row,
     original: { date: expense.sheetDate, amount: expense.amount, item: expense.item },
     updated,
+  });
+}
+
+/**
+ * Changes an item, or adds it when original is null. Answers 'changed' and writes nothing
+ * if the item in the sheet is no longer the same.
+ */
+export async function saveItem(
+  mode: Mode,
+  original: InventoryItem | null,
+  updated: InventoryItem,
+  /** A JPEG data URL, or null to keep the current photo. */
+  photo: string | null
+) {
+  const values = ({ item_name, price, active }: InventoryItem) => ({ item_name, price, active });
+
+  return postToSheets<{ status: 'saved' | 'changed' }>(mode, {
+    action: 'saveItem',
+    itemId: updated.item_id,
+    original: original && values(original),
+    updated: values(updated),
+    photo,
   });
 }

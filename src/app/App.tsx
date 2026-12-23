@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Toaster, toast } from 'sonner';
 import { Menu } from './components/Menu';
 import { Checkout } from './components/Checkout';
@@ -12,7 +12,7 @@ import { ExpenseEntry } from './components/ExpenseEntry';
 import { House, LayoutGrid, ClipboardList, BarChart3, DollarSign } from 'lucide-react';
 
 import { TestModeBanner, TestModeFrame } from './components/TestMode';
-import { fetchInventory, type Mode } from './components/Inventory';
+import { categoryNames, fetchInventory, type InventoryItem, type Mode } from './components/Inventory';
 import { getMenuImageUrl } from './images';
 import {
   findUnclosedDays,
@@ -89,6 +89,8 @@ type StoredOrder = Omit<Order, 'timestamp'> & {
 function toStoredOrder(order: Order): StoredOrder {
   return {
     ...order,
+    // Photos taken in the app are part of the address, and would fill up the storage.
+    items: order.items.map(item => ({ ...item, imageUrl: undefined })),
     timestamp: order.timestamp.toISOString(),
   };
 }
@@ -146,7 +148,7 @@ type PosProps = {
 function Pos({ mode, hidden = false, onModeChange }: PosProps) {
   const [currentView, setCurrentView] = useState<View>('home');
   const [cart, setCart] = useState<CartItem[]>([]);
-  const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
+  const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [orders, setOrders] = useState<Order[]>(() => readStoredOrders(mode));
   const [nextOrderNumber, setNextOrderNumber] = useState<number>(() =>
     readStoredNextOrderNumber(mode)
@@ -219,40 +221,44 @@ function Pos({ mode, hidden = false, onModeChange }: PosProps) {
 
   const clearCart = () => setCart([]);
 
+  // Counts loads and saves, so that a slow load never replaces a later change.
+  const inventoryVersion = useRef(0);
+
+  const loadInventory = useCallback(async () => {
+    const version = ++inventoryVersion.current;
+    const rows = await fetchInventory(mode);
+    if (version === inventoryVersion.current) setInventory(rows);
+  }, [mode]);
+
   useEffect(() => {
-    let alive = true;
-
-    const loadMenu = async () => {
-      const inventoryRows = await fetchInventory(mode);
-      if (!alive) return;
-
-      setMenuItems(
-        inventoryRows
-          .filter(row => row.active === 1)
-          .map(row => ({
-            id: row.item_id,
-            name: row.item_name,
-            price: row.price,
-            category:
-              row.category === 'd'
-                ? '飲品'
-                : row.category === 'f'
-                ? '食品'
-                : '商品',
-            imageUrl: row.image_url || getMenuImageUrl(row.item_id) || undefined,
-            requiresMemo: false,
-          }))
-      );
-    };
-
-    loadMenu().catch(error => {
+    loadInventory().catch(error => {
       console.error('Failed to load menu inventory:', error);
     });
+  }, [loadInventory]);
 
-    return () => {
-      alive = false;
-    };
-  }, [mode]);
+  const updateInventory = (saved: InventoryItem) => {
+    inventoryVersion.current += 1;
+    setInventory(prev =>
+      prev.some(item => item.item_id === saved.item_id)
+        ? prev.map(item => (item.item_id === saved.item_id ? saved : item))
+        : [...prev, saved]
+    );
+  };
+
+  const menuItems = useMemo<MenuItem[]>(
+    () =>
+      inventory
+        .filter(row => row.active === 1)
+        .map(row => ({
+          id: row.item_id,
+          name: row.item_name,
+          price: row.price,
+          category: categoryNames[row.category],
+          imageUrl: row.image_url || getMenuImageUrl(row.item_id) || undefined,
+          requiresMemo: false,
+        })),
+    [inventory]
+  );
 
   const createOrder = async (
     paymentSplits: PaymentSplit[],
@@ -552,6 +558,7 @@ function Pos({ mode, hidden = false, onModeChange }: PosProps) {
         {currentView === 'owner' && (
           <OwnerPage
             mode={mode}
+            items={{ inventory, onReload: loadInventory, onSaved: updateInventory }}
             onEnterTest={() => {
               setCurrentView('home');
               onModeChange('test');
