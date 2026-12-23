@@ -4,6 +4,7 @@ import { isMerchOnly } from '../orderMath';
 import { Coffee, Sandwich, ShoppingBag, Minus, Plus, ImageIcon, CreditCard } from 'lucide-react';
 import type { CartItem, MenuItem, MenuCategory } from '../App';
 import { OtherItemDialog } from './OtherItemDialog';
+import { TabPill, enterClass } from '../transitions';
 
 type Props = {
   menuItems: MenuItem[];
@@ -115,24 +116,28 @@ export function Menu({
   return (
     <div className="px-4 py-5 md:px-6 lg:px-8">
       <Tabs.Root value={activeTab} onValueChange={(v) => setActiveTab(v as MenuCategory)}>
-        <Tabs.List className="mb-4 flex rounded-2xl bg-white p-1 shadow-sm ring-1 ring-stone-200">
+        <Tabs.List className="relative isolate mb-4 flex rounded-2xl bg-white p-1 shadow-sm ring-1 ring-stone-200">
           {categories.map(tab => (
             <Tabs.Trigger
               key={tab}
               value={tab}
-              className={`flex flex-1 items-center justify-center gap-2 rounded-2xl px-4 py-3 text-sm font-semibold transition ${
-                activeTab === tab ? 'bg-stone-900 text-white shadow' : 'text-stone-600 hover:bg-stone-100'
+              data-tab={tab}
+              className={`flex-1 rounded-2xl px-4 py-3 text-sm font-semibold transition ${
+                activeTab === tab ? 'text-white' : 'text-stone-600 hover:bg-stone-100'
               }`}
             >
-              {categoryIcon(tab)}
-              {categoryLabel(tab)}
+              <span className="relative z-10 flex items-center justify-center gap-2">
+                {categoryIcon(tab)}
+                {categoryLabel(tab)}
+              </span>
             </Tabs.Trigger>
           ))}
+          <TabPill active={activeTab} className="rounded-2xl shadow" />
         </Tabs.List>
 
         <div className="grid grid-cols-[minmax(0,1fr)_360px] gap-5">
           <section className="rounded-[28px] border border-stone-200 bg-[#fffaf3] p-4 shadow-sm md:p-5">
-            <Tabs.Content value={activeTab} className="space-y-4 outline-none">
+            <Tabs.Content key={activeTab} value={activeTab} className={`space-y-4 outline-none ${enterClass}`}>
               <div className="grid grid-cols-3 gap-3">
                 {filteredItems.map(renderCard)}
               </div>

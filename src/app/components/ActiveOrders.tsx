@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react';
 import { Clock, Trash2, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
 import { format } from 'date-fns';
 import * as Dialog from '@radix-ui/react-dialog';
 import type { Order } from '../App';
+import { enterClass } from '../transitions';
 import { PAID_METHODS, amountDue, isUnpaid, unpaidAmount, type PaidMethod } from '../orderMath';
 
 type Props = {
@@ -238,12 +240,16 @@ export function ActiveOrders({
 
       {completedOrders.length > 0 && (
         <>
-          <button
-            onClick={() => setShowCompleted(true)}
-            className="fixed bottom-5 right-5 z-30 rounded-2xl bg-stone-900 px-5 py-3 text-sm font-semibold text-white shadow-xl transition hover:bg-stone-800"
-          >
-            已完成 ({completedOrders.length})
-          </button>
+          {/* Outside the page, which moves while it opens and would take the button along. */}
+          {createPortal(
+            <button
+              onClick={() => setShowCompleted(true)}
+              className={`fixed bottom-5 right-5 z-30 rounded-2xl bg-stone-900 px-5 py-3 text-sm font-semibold text-white shadow-xl transition hover:bg-stone-800 ${enterClass}`}
+            >
+              已完成 ({completedOrders.length})
+            </button>,
+            document.body
+          )}
 
           <Dialog.Root open={showCompleted} onOpenChange={setShowCompleted}>
             <Dialog.Portal>

@@ -24,6 +24,7 @@ import {
   summarizeOrders,
   type PaidMethod,
 } from './orderMath';
+import { TabPill, enterClass } from './transitions';
 import { closeDay, logExpense, logOrder, type CloseMode, type MessageDraft } from './sheets';
 
 const STORAGE_KEYS = {
@@ -426,6 +427,29 @@ function Pos({ mode, hidden = false, onModeChange }: PosProps) {
 
   if (hidden) return null;
 
+  const tabs = [
+    {
+      view: 'home',
+      label: '首頁',
+      Icon: House,
+      badge: unclosedDays.length > 0 && { text: '!', color: 'bg-rose-600' },
+    },
+    {
+      view: 'menu',
+      label: '菜單',
+      Icon: LayoutGrid,
+      badge: cartCount > 0 && { text: '!', color: 'bg-amber-500' },
+    },
+    {
+      view: 'orders',
+      label: '訂單',
+      Icon: ClipboardList,
+      badge: pendingOrderCount > 0 && { text: pendingOrderCount, color: 'bg-amber-500' },
+    },
+    { view: 'expense', label: '支出', Icon: DollarSign, badge: false },
+    { view: 'summary', label: '今日營業', Icon: BarChart3, badge: false },
+  ] as const;
+
   return (
     <div
       className={`min-h-screen bg-[#f6f1e8] text-stone-900 ${
@@ -442,83 +466,33 @@ function Pos({ mode, hidden = false, onModeChange }: PosProps) {
       {currentView !== 'checkout' && (
         <header className="sticky top-[var(--test-banner-height,0px)] z-50 border-b border-stone-200 bg-[#f6f1e8]/95 backdrop-blur">
           <div className="mx-auto flex max-w-[1600px] items-center gap-3 px-4 py-3 md:px-6">
-            <button
-              onClick={() => setCurrentView('home')}
-              className={`relative flex items-center gap-2 rounded-2xl px-4 py-3 text-sm font-semibold transition ${
-                currentView === 'home'
-                  ? 'bg-stone-900 text-white shadow'
-                  : 'bg-white text-stone-700 hover:bg-stone-100'
-              }`}
-            >
-              <House className="h-4 w-4" />
-              首頁
+            <nav className="relative isolate flex items-center gap-3">
+              {tabs.map(({ view, label, Icon, badge }) => (
+                <button
+                  key={view}
+                  data-tab={view}
+                  aria-current={currentView === view ? 'page' : undefined}
+                  onClick={() => setCurrentView(view)}
+                  className={`rounded-2xl bg-white px-4 py-3 text-sm font-semibold transition ${
+                    currentView === view ? 'text-white' : 'text-stone-700 hover:bg-stone-100'
+                  }`}
+                >
+                  <span className="relative z-10 flex items-center gap-2">
+                    <Icon className="h-4 w-4" />
+                    {label}
 
-              {unclosedDays.length > 0 && (
-                <span className="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-600 px-1.5 text-xs font-bold text-white">
-                  !
-                </span>
-              )}
-            </button>
-
-            <button
-              onClick={() => setCurrentView('menu')}
-              className={`relative flex items-center gap-2 rounded-2xl px-4 py-3 text-sm font-semibold transition ${
-                currentView === 'menu'
-                  ? 'bg-stone-900 text-white shadow'
-                  : 'bg-white text-stone-700 hover:bg-stone-100'
-              }`}
-            >
-              <LayoutGrid className="h-4 w-4" />
-              菜單
-
-              {cartCount > 0 && (
-                <span className="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-500 px-1.5 text-xs font-bold text-white">
-                  !
-                </span>
-              )}
-            </button>
-
-            <button
-              onClick={() => setCurrentView('orders')}
-              className={`relative flex items-center gap-2 rounded-2xl px-4 py-3 text-sm font-semibold transition ${
-                currentView === 'orders'
-                  ? 'bg-stone-900 text-white shadow'
-                  : 'bg-white text-stone-700 hover:bg-stone-100'
-              }`}
-            >
-              <ClipboardList className="h-4 w-4" />
-              訂單
-
-              {pendingOrderCount > 0 && (
-                <span className="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-500 px-1.5 text-xs font-bold text-white">
-                  {pendingOrderCount}
-                </span>
-              )}
-            </button>
-
-            <button
-              onClick={() => setCurrentView('expense')}
-              className={`flex items-center gap-2 rounded-2xl px-4 py-3 text-sm font-semibold transition ${
-                currentView === 'expense'
-                  ? 'bg-stone-900 text-white shadow'
-                  : 'bg-white text-stone-700 hover:bg-stone-100'
-              }`}
-            >
-              <DollarSign className="h-4 w-4" />
-              支出
-            </button>
-
-            <button
-              onClick={() => setCurrentView('summary')}
-              className={`flex items-center gap-2 rounded-2xl px-4 py-3 text-sm font-semibold transition ${
-                currentView === 'summary'
-                  ? 'bg-stone-900 text-white shadow'
-                  : 'bg-white text-stone-700 hover:bg-stone-100'
-              }`}
-            >
-              <BarChart3 className="h-4 w-4" />
-              今日營業
-            </button>
+                    {badge && (
+                      <span
+                        className={`ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-bold text-white ${badge.color}`}
+                      >
+                        {badge.text}
+                      </span>
+                    )}
+                  </span>
+                </button>
+              ))}
+              <TabPill active={currentView} className="rounded-2xl shadow" />
+            </nav>
 
             <div className="ml-auto">
               {cartCount > 0 &&
@@ -538,7 +512,7 @@ function Pos({ mode, hidden = false, onModeChange }: PosProps) {
         </header>
       )}
 
-      <main className="mx-auto max-w-[1600px]">
+      <main key={currentView} className={`mx-auto max-w-[1600px] ${enterClass}`}>
         {currentView === 'home' && (
           <Home
             mode={mode}
