@@ -4,8 +4,12 @@ import {
   ChevronsRight,
   ClipboardList,
   Coffee,
+  CreditCard,
   DollarSign,
   HelpCircle,
+  House,
+  LayoutGrid,
+  Plus,
   ShoppingBag,
   Split,
   Trash2,
@@ -20,7 +24,7 @@ type Section = {
   steps: string[];
 };
 
-// [ ] marks a button, and the name inside must match the label on its page. » joins the taps in order.
+// [ ] marks a button from the list below. » joins the taps in order.
 const sections: Section[] = [
   {
     title: '點餐、結帳',
@@ -39,7 +43,7 @@ const sections: Section[] = [
       '進行中的訂單都在 [訂單]',
       '做好了：[完成訂單]',
       '待付款的客人來付錢：選付款方式 » [收款完成] » 做好後 » [完成訂單]',
-      '點錯了：[刪除] » [確認取消訂單]。如果客人付過錢，畫面會告訴你要退多少。',
+      '點錯了：[刪除] 刪除鍵 » [確認取消訂單]',
       '做好的訂單在右下角。要放回進行中：[已完成] » [製作中]',
     ],
   },
@@ -56,9 +60,8 @@ const sections: Section[] = [
     icon: BarChart3,
     steps: [
       '每天營業結束後：[今日營業] » [今日結算] » 看過金額 » [確認結算]',
-      '要用點餐的同一台裝置結算。',
       '有訂單還沒付款：先選客人用哪種方式付了。真的還沒付，就選 [保留未付款]',
-      '結算後又有新訂單：再結算一次 » [合併]。不要選「取代」，會蓋掉原本的紀錄。',
+      '結算後又有新訂單：再結算一次 » [合併]',
       '前一天忘了結算：[首頁] » [結算這一天]。系統會記在原本的日期，不用去 Google Sheet 改。',
     ],
   },
@@ -95,24 +98,63 @@ const sections: Section[] = [
   },
 ];
 
-/** The delete button only shows an icon in the app, so its name comes with that icon here. */
+type ButtonLook = { look: string; icon?: LucideIcon; iconOnly?: boolean };
+
+const dark = 'border-stone-900 bg-stone-900 text-white';
+const light = 'border-stone-200 bg-white text-stone-700';
+
+// Copies the colors and icon each button has on its own page. Change both together.
+const buttons: Record<string, ButtonLook> = {
+  首頁: { look: light, icon: House },
+  菜單: { look: light, icon: LayoutGrid },
+  訂單: { look: light, icon: ClipboardList },
+  支出: { look: light, icon: DollarSign },
+  今日營業: { look: light, icon: BarChart3 },
+
+  結帳: { look: dark, icon: CreditCard },
+  確認訂單: { look: dark, icon: CreditCard },
+  內用: { look: light },
+  外帶: { look: light },
+  現金: { look: dark, icon: Wallet },
+  待付款: { look: light, icon: Plus },
+  新增付款方式: { look: 'border-dashed border-stone-300 bg-stone-50 text-stone-700', icon: Plus },
+  金額: { look: 'border-stone-200 bg-white text-stone-500' },
+  確認: { look: dark },
+
+  完成訂單: { look: dark },
+  收款完成: { look: dark },
+  已完成: { look: dark },
+  製作中: { look: 'border-emerald-100 bg-emerald-100 text-emerald-700' },
+  刪除: { look: 'border-stone-200 bg-white text-stone-600', icon: Trash2, iconOnly: true },
+  確認取消訂單: { look: 'border-rose-600 bg-rose-600 text-white' },
+
+  儲存支出: { look: dark },
+  今日結算: { look: dark },
+  確認結算: { look: dark },
+  保留未付款: { look: 'border-stone-200 bg-white text-stone-800' },
+  合併: { look: dark },
+  結算這一天: { look: dark },
+};
+
+/** A picture of a button. Tapping it does nothing. */
+function ButtonPicture({ name }: { name: string }) {
+  const { look, icon: Icon, iconOnly } = buttons[name];
+  return (
+    <span
+      className={`mx-0.5 cursor-default select-none whitespace-nowrap rounded-xl border px-3 py-1.5 text-sm font-semibold shadow-sm ${look}`}
+    >
+      {Icon && <Icon aria-hidden className={`inline h-4 w-4 align-[-3px] ${iconOnly ? '' : 'mr-1.5'}`} />}
+      {!iconOnly && name}
+    </span>
+  );
+}
+
 function Step({ text }: { text: string }) {
   return text.split(/(\[[^\]]+\]|»)/).map((part, index) => {
     if (part === '»') {
       return <ChevronsRight key={index} aria-label="然後" className="inline h-4 w-4 text-amber-700" />;
     }
-    if (!part.startsWith('[')) return part;
-
-    const name = part.slice(1, -1);
-    return (
-      <span
-        key={index}
-        className="mx-0.5 whitespace-nowrap rounded-lg border border-amber-400 bg-amber-100 px-2 py-0.5 text-sm font-semibold text-stone-900 shadow-sm"
-      >
-        {name === '刪除' && <Trash2 className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />}
-        {name}
-      </span>
-    );
+    return part.startsWith('[') ? <ButtonPicture key={index} name={part.slice(1, -1)} /> : part;
   });
 }
 
@@ -130,7 +172,7 @@ export function Guide(props: ComponentProps<typeof MessageForm>) {
             <Icon className="h-5 w-5 shrink-0 text-amber-700" />
             {title}
           </h3>
-          <ul className="mt-3 list-disc space-y-2 pl-5 leading-loose text-stone-700 marker:text-stone-400">
+          <ul className="mt-3 list-disc space-y-2 pl-5 leading-10 text-stone-700 marker:text-stone-400">
             {steps.map(step => (
               <li key={step}>
                 <Step text={step} />
