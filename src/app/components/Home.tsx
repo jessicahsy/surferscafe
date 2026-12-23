@@ -86,7 +86,7 @@ export function Home({ today, orders, unclosedDays, onCloseDay, onStart }: Props
         {state === 'ready' && log && (
           <>
             <p className="mb-4 mt-2 text-lg font-semibold text-stone-900">{log.date}</p>
-            <LogSummary logs={[{ title: '營業額', log }]} />
+            <LogSummary logs={[{ title: '', log }]} />
           </>
         )}
       </div>
