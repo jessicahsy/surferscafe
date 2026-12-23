@@ -38,6 +38,8 @@ export type MenuItem = {
 export type CartItem = MenuItem & {
   quantity: number;
   memo?: string;
+  /** Set on 其他 lines, which each have their own id and price. */
+  menuItemId?: string;
 };
 
 export type PaymentMethod =
@@ -175,6 +177,13 @@ export default function App() {
 
       return [...prev, { ...item, quantity: 1 }];
     });
+  };
+
+  const addOtherToCart = (item: MenuItem, price: number, memo: string) => {
+    setCart(prev => [
+      ...prev,
+      { ...item, id: `${item.id}~${Date.now()}`, menuItemId: item.id, price, memo, quantity: 1 },
+    ]);
   };
 
   const updateCartQuantity = (itemId: string, quantity: number) => {
@@ -458,6 +467,7 @@ export default function App() {
           <Menu
             menuItems={menuItems}
             addToCart={addToCart}
+            addOtherToCart={addOtherToCart}
             cart={cart}
             updateQuantity={updateCartQuantity}
             onCheckout={() => setCurrentView('checkout')}
