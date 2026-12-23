@@ -6,11 +6,24 @@
  * Helper messages are emailed to the address in the script property MESSAGE_EMAIL
  * (Project Settings > Script properties). This file is public, so never write it here.
  */
+/**
+12-22-26:
+- overwrite/duplicate
+- message inbox
+- history view
+
+12-23-26
+- inventory edit
+ */
 const SHEET_NAMES = {
   inventory: 'inventory',
+  inventoryChanges: 'inventory_changes',
+  itemPhotos: 'item_photos',
   orders: 'orders',
   dailySummary: 'daily_summary',
   expense: 'expense',
+  expenseChanges: 'expense_changes',
+  monthly: 'monthly_raw',
 };
 
 const SUMMARY_FIELDS = [
@@ -27,6 +40,10 @@ const MAX_MESSAGES_PER_DAY = 20;
 const MAX_SUBJECT_LENGTH = 100;
 const MAX_MESSAGE_LENGTH = 2000;
 
+const MAX_ITEM_NAME_LENGTH = 50;
+// A cell holds at most 50,000 characters.
+const MAX_PHOTO_LENGTH = 50000;
+
 function doGet(e) {
   const action = (e && e.parameter && e.parameter.action) ? e.parameter.action : 'inventory';
 
@@ -34,6 +51,7 @@ function doGet(e) {
   if (action === 'orders') return jsonResponse(getOrders());
   if (action === 'daily_summary') return jsonResponse(getDailySummary());
   if (action === 'expense') return jsonResponse(getExpenses());
+  if (action === 'monthly') return jsonResponse(getMonthly());
 
   return jsonResponse({ error: 'Unknown action' });
 }
@@ -49,6 +67,8 @@ function doPost(e) {
     if (action === 'logOrder') return jsonResponse({ ok: true, result: logOrder(body) });
     if (action === 'closeDay') return jsonResponse({ ok: true, result: closeDay(body) });
     if (action === 'logExpense') return jsonResponse({ ok: true, result: logExpense(body) });
+    if (action === 'changeExpense') return jsonResponse({ ok: true, result: changeExpense(body) });
+    if (action === 'saveItem') return jsonResponse({ ok: true, result: saveItem(body) });
     if (action === 'sendMessage') return jsonResponse({ ok: true, result: sendMessage(body) });
 
     // Devices still showing the old page. It clears its orders whatever the answer, so
@@ -66,14 +86,133 @@ function doPost(e) {
 }
 
 function getInventory() {
-  return readRows_(SHEET_NAMES.inventory).map(item => ({
-    item_id: String(item.item_id || '').trim(),
-    item_name: String(item.item_name || '').trim(),
-    category: String(item.category || '').trim(),
-    price: Number(item.price || 0),
-    active: Number(item.active || 0),
-    image_url: String(item.image_url || '').trim(),
-  }));
+  const photos = getItemPhotos_();
+  return readRows_(SHEET_NAMES.inventory).map(row => {
+    const item = toItem_(row);
+    return Object.assign(item, { image_url: photos[item.item_id] || item.image_url });
+  });
+}
+
+function toItem_(row) {
+  return {
+    item_id: String(row.item_id || '').trim(),
+    item_name: String(row.item_name || '').trim(),
+    category: String(row.category || '').trim(),
+    price: Number(row.price || 0),
+    active: Number(row.active || 0),
+    image_url: String(row.image_url || '').trim(),
+  };
+}
+
+/** Photos taken in the app, by item id. They replace the image_url of the inventory tab. */
+function getItemPhotos_() {
+  const photos = {};
+  if (!SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_NAMES.itemPhotos)) return photos;
+
+  readRows_(SHEET_NAMES.itemPhotos).forEach(row => { photos[row.item_id] = row.photo; });
+  return photos;
+}
+
+/**
+ * Changes one item, or adds one when original is null. An item keeps its id, because past
+ * orders refer to it. Nothing is written if the item no longer matches what the person was
+ * looking at. The old values are first copied to the inventory_changes tab, because anyone
+ * can reach the web app URL.
+ */
+function saveItem(body) {
+  const itemId = String(body.itemId || '');
+  const original = body.original || null;
+  const given = body.updated || {};
+  const photo = body.photo ? String(body.photo) : '';
+  const updated = {
+    item_name: String(given.item_name || '').trim(),
+    price: Number(given.price),
+    active: Number(given.active) === 1 ? 1 : 0,
+  };
+
+  if (!itemId || (!original && !/^[dfm]-[a-z0-9-]{1,60}$/.test(itemId))) throw new Error('Invalid item id');
+  // A name starting with = would run as a formula.
+  if (!updated.item_name || updated.item_name.length > MAX_ITEM_NAME_LENGTH || updated.item_name[0] === '=') {
+    throw new Error('Invalid item name');
+  }
+  // The price of 其他 is typed for each order, so its own price is 0.
+  if (!(updated.price > 0 || (updated.price === 0 && itemId.endsWith('-other')))) {
+    throw new Error('Invalid item price');
+  }
+  if (photo && (photo.length > MAX_PHOTO_LENGTH || !/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(photo))) {
+    throw new Error('Invalid item photo');
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+
+  try {
+    const sheet = getSheet_(SHEET_NAMES.inventory);
+    const values = sheet.getDataRange().getValues();
+    const headers = normalizeHeaders_(values[0]);
+    const items = values.slice(1).map(row => toItem_(rowToObject_(headers, row)));
+    const index = items.findIndex(item => item.item_id === itemId);
+    const current = index < 0 ? null : items[index];
+    const matches = other => ['item_name', 'price', 'active'].every(field => current[field] === other[field]);
+
+    // It already matches when the same change is sent again after a lost reply.
+    if (current ? !matches(updated) && !(original && matches(original)) : original) {
+      return { status: 'changed' };
+    }
+
+    if (photo) saveItemPhoto_(itemId, photo);
+
+    if (!current || !matches(updated) || photo) {
+      const old = current || { item_name: '', price: '', active: '' };
+      const changes = getOrCreateSheet_(SHEET_NAMES.inventoryChanges, [
+        'changed_at', 'item_id', 'change',
+        'old_name', 'old_price', 'old_active',
+        'new_name', 'new_price', 'new_active', 'new_photo',
+      ]);
+      changes.appendRow([
+        formatDate_(new Date(), 'yyyy-MM-dd HH:mm:ss'), itemId, current ? 'edit' : 'add',
+        old.item_name, old.price, old.active,
+        updated.item_name, updated.price, updated.active, photo ? 'yes' : '',
+      ]);
+    }
+
+    let rowNumber = index + 2;
+    if (!current) {
+      const added = Object.assign({ item_id: itemId, category: itemId[0] }, updated);
+      sheet.appendRow(headers.map(header => (header in added ? added[header] : '')));
+      rowNumber = sheet.getLastRow();
+    }
+    ['item_name', 'price', 'active'].forEach(field => {
+      if (current && current[field] === updated[field]) return;
+      const cell = sheet.getRange(rowNumber, headers.indexOf(field) + 1);
+      // Otherwise a name such as 1-2 would become a date.
+      if (field === 'item_name') cell.setNumberFormat('@');
+      cell.setValue(updated[field]);
+    });
+
+    SpreadsheetApp.flush();
+    return { status: 'saved' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function saveItemPhoto_(itemId, photo) {
+  const sheet = getOrCreateSheet_(SHEET_NAMES.itemPhotos, ['item_id', 'photo']);
+  const index = sheet.getDataRange().getValues().findIndex(row => row[0] === itemId);
+
+  if (index > 0) sheet.getRange(index + 1, 2).setValue(photo);
+  else sheet.appendRow([itemId, photo]);
+}
+
+function getOrCreateSheet_(name, headers) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const existing = ss.getSheetByName(name);
+  if (existing) return existing;
+
+  const sheet = ss.insertSheet(name, ss.getSheets().length);
+  sheet.appendRow(headers);
+  return sheet;
 }
 
 function getOrders() {
@@ -92,11 +231,35 @@ function getDailySummary() {
 }
 
 function getExpenses() {
-  return readRows_(SHEET_NAMES.expense).map(row => ({
+  const values = getSheet_(SHEET_NAMES.expense).getDataRange().getValues();
+  const headers = normalizeHeaders_(values[0]);
+
+  return values.slice(1)
+    .map((row, index) => Object.assign(toExpense_(rowToObject_(headers, row)), { row: index + 2 }))
+    .filter(expense => expense.date || expense.amount || expense.item);
+}
+
+function toExpense_(row) {
+  return {
     date: toDateKey_(row.date),
     amount: Number(row.amount || 0),
     item: String(row.item || '').trim(),
-  }));
+  };
+}
+
+/** Income and expenses for each month. The tab goes back further than the daily logs. */
+function getMonthly() {
+  if (!SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_NAMES.monthly)) return [];
+
+  return readRows_(SHEET_NAMES.monthly)
+    .map(row => ({
+      month: row.date instanceof Date
+        ? formatDate_(row.date, 'yyyy-MM')
+        : String(row.date || '').trim().replace('/', '-'),
+      income: Number(row.income || 0),
+      expense: Number(row.expense || 0),
+    }))
+    .filter(row => /^\d{4}-\d{2}$/.test(row.month));
 }
 
 /** A refund arrives as the same order with a negative total and negative payments. */
@@ -136,6 +299,78 @@ function logExpense(body) {
   sheet.appendRow([date, amount, item]);
 
   return { date, amount, item };
+}
+
+/**
+ * Corrects one expense, or deletes it when updated is null. Nothing is written if the row
+ * no longer matches what the person was looking at. The old values are first copied to the
+ * expense_changes tab, because anyone can reach the web app URL.
+ */
+function changeExpense(body) {
+  const row = Number(body.row);
+  const original = body.original || {};
+  const updated = body.updated && {
+    date: String(body.updated.date || ''),
+    amount: Number(body.updated.amount || 0),
+    item: String(body.updated.item || '').trim(),
+  };
+
+  if (!Number.isInteger(row) || row < 2) throw new Error('Invalid expense row');
+  if (!body.changeId) throw new Error('Missing change id');
+  if (updated === undefined) throw new Error('Missing updated expense');
+  if (updated && !isDateKey_(updated.date)) throw new Error('Invalid expense date');
+  if (updated && !updated.item) throw new Error('Missing expense item');
+  if (updated && !(updated.amount > 0)) throw new Error('Invalid expense amount');
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+
+  try {
+    // The same change sent again, because the first reply never reached the device.
+    const properties = PropertiesService.getScriptProperties();
+    if (properties.getProperty('lastExpenseChange') === String(body.changeId)) return { status: 'saved' };
+
+    const sheet = getSheet_(SHEET_NAMES.expense);
+    const values = sheet.getDataRange().getValues();
+    const headers = normalizeHeaders_(values[0]);
+    if (row > values.length) return { status: 'changed' };
+
+    const current = toExpense_(rowToObject_(headers, values[row - 1]));
+    if (
+      current.date !== original.date ||
+      current.amount !== original.amount ||
+      current.item !== original.item
+    ) {
+      return { status: 'changed' };
+    }
+
+    const changes = getOrCreateSheet_(SHEET_NAMES.expenseChanges, [
+      'changed_at', 'change',
+      'old_date', 'old_amount', 'old_item',
+      'new_date', 'new_amount', 'new_item',
+    ]);
+    changes.appendRow(
+      [formatDate_(new Date(), 'yyyy-MM-dd HH:mm:ss'), updated ? 'edit' : 'delete']
+        .concat(current.date, current.amount, current.item)
+        .concat(updated ? [updated.date, updated.amount, updated.item] : ['', '', ''])
+    );
+
+    if (updated) {
+      ['date', 'amount', 'item'].forEach(field => {
+        if (updated[field] !== current[field]) {
+          sheet.getRange(row, headers.indexOf(field) + 1).setValue(updated[field]);
+        }
+      });
+    } else {
+      sheet.deleteRow(row);
+    }
+
+    SpreadsheetApp.flush();
+    properties.setProperty('lastExpenseChange', String(body.changeId));
+    return { status: 'saved' };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 /** Emails a helper's message. The recipient never comes from the request. */

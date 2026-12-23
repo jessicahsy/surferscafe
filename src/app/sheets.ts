@@ -1,5 +1,5 @@
 import type { Order } from './App';
-import { webAppUrl, type Mode } from './components/Inventory';
+import { webAppUrl, type InventoryItem, type Mode } from './components/Inventory';
 import { cafePayments, formatLocalDateKey, orderDateKey, type DaySummary } from './orderMath';
 
 export type DailyLog = {
@@ -115,20 +115,136 @@ export async function closeDay(
   });
 }
 
+const isDateKey = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value);
+
 function toDateKey(value: string) {
-  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  if (isDateKey(value)) return value;
   const parsed = new Date(value);
   return Number.isNaN(parsed.getTime()) ? value : formatLocalDateKey(parsed);
 }
 
-export async function fetchLatestLog(mode: Mode): Promise<DailyLog | null> {
-  const res = await fetch(`${webAppUrl(mode)}?action=daily_summary`, { cache: 'no-store' });
+async function getRows<T>(mode: Mode, action: string): Promise<T[]> {
+  const res = await fetch(`${webAppUrl(mode)}?action=${action}`, { cache: 'no-store' });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
   const rows = await res.json();
-  if (!Array.isArray(rows)) throw new Error('Unexpected response');
+  if (!Array.isArray(rows)) throw new Error(rows?.error || 'Unexpected response');
+  return rows as T[];
+}
 
-  return (rows as DailyLog[])
+export async function fetchLatestLog(mode: Mode): Promise<DailyLog | null> {
+  return (await getRows<DailyLog>(mode, 'daily_summary'))
     .map(row => ({ ...row, date: toDateKey(row.date) }))
     .reduce<DailyLog | null>((latest, row) => (!latest || row.date >= latest.date ? row : latest), null);
+}
+
+/** Revenue by day, as yyyy-MM-dd, and revenue and expenses by month, as yyyy-MM. */
+export type SalesHistory = {
+  days: Map<string, number>;
+  months: Map<string, { revenue: number; expense: number }>;
+  expenses: Expense[];
+};
+
+type ExpenseRow = {
+  date: string;
+  amount: number;
+  item: string;
+  /** Its row in the sheet. A script that cannot change expenses leaves this out. */
+  row?: number;
+};
+
+/** Keeps the date as the sheet gave it, to check that the row is still the same one. */
+export type Expense = ExpenseRow & { sheetDate: string };
+
+type MonthlyRow = { month: string; income: number; expense: number };
+
+/** The monthly_raw tab goes back to 2022, but a script without this action cannot read it. */
+async function fetchMonthlyRows(mode: Mode): Promise<MonthlyRow[]> {
+  try {
+    return await getRows<MonthlyRow>(mode, 'monthly');
+  } catch (error) {
+    if (error instanceof Error && error.message === 'Unknown action') return [];
+    throw error;
+  }
+}
+
+/**
+ * Months missing from monthly_raw are added up from the daily logs and expenses, which
+ * is also how that tab works out its recent months.
+ */
+export async function fetchHistory(mode: Mode): Promise<SalesHistory> {
+  const [logs, expenseRows, monthlyRows] = await Promise.all([
+    getRows<DailyLog>(mode, 'daily_summary'),
+    getRows<ExpenseRow>(mode, 'expense'),
+    fetchMonthlyRows(mode),
+  ]);
+
+  const days: SalesHistory['days'] = new Map();
+  const months: SalesHistory['months'] = new Map();
+  const add = (date: string, revenue: number, expense: number) => {
+    const month = date.slice(0, 7);
+    const sum = months.get(month) ?? { revenue: 0, expense: 0 };
+    months.set(month, { revenue: sum.revenue + revenue, expense: sum.expense + expense });
+  };
+
+  logs.forEach(row => {
+    const date = toDateKey(row.date);
+    if (!isDateKey(date)) return;
+    // Some past days have more than one row, which count as a single log.
+    days.set(date, (days.get(date) ?? 0) + row.revenue);
+    add(date, row.revenue, 0);
+  });
+
+  const expenses = expenseRows
+    .map(row => ({ ...row, date: toDateKey(row.date), sheetDate: row.date }))
+    .filter(expense => isDateKey(expense.date));
+  expenses.forEach(expense => add(expense.date, 0, expense.amount));
+
+  // The tab already lists future months, as zeros.
+  monthlyRows
+    .filter(row => row.income !== 0 || row.expense !== 0)
+    .forEach(row => months.set(row.month, { revenue: row.income, expense: row.expense }));
+
+  return { days, months, expenses };
+}
+
+/**
+ * Corrects an expense, or deletes it when updated is null. Answers 'changed' and writes
+ * nothing if its row in the sheet is no longer the same.
+ */
+export async function changeExpense(
+  mode: Mode,
+  changeId: string,
+  expense: Expense,
+  updated: { date: string; amount: number; item: string } | null
+) {
+  return postToSheets<{ status: 'saved' | 'changed' }>(mode, {
+    action: 'changeExpense',
+    changeId,
+    row: expense.row,
+    original: { date: expense.sheetDate, amount: expense.amount, item: expense.item },
+    updated,
+  });
+}
+
+/**
+ * Changes an item, or adds it when original is null. Answers 'changed' and writes nothing
+ * if the item in the sheet is no longer the same.
+ */
+export async function saveItem(
+  mode: Mode,
+  original: InventoryItem | null,
+  updated: InventoryItem,
+  /** A JPEG data URL, or null to keep the current photo. */
+  photo: string | null
+) {
+  const values = ({ item_name, price, active }: InventoryItem) => ({ item_name, price, active });
+
+  return postToSheets<{ status: 'saved' | 'changed' }>(mode, {
+    action: 'saveItem',
+    itemId: updated.item_id,
+    original: original && values(original),
+    updated: values(updated),
+    photo,
+  });
 }

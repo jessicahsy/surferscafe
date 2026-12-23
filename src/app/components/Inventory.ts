@@ -12,6 +12,8 @@ export const webAppUrl = (mode: Mode) =>
 
 export type InventoryCategory = 'd' | 'f' | 'm';
 
+export const categoryNames = { d: '飲品', f: '食品', m: '商品' } as const;
+
 export type InventoryItem = {
   item_id: string;
   item_name: string;
@@ -20,6 +22,8 @@ export type InventoryItem = {
   active: number;
   image_url: string;
 };
+
+const toCategory = (value: string): InventoryCategory => (value === 'd' || value === 'f' ? value : 'm');
 
 async function getJson<T>(mode: Mode, action: string): Promise<T> {
   const res = await fetch(`${webAppUrl(mode)}?action=${encodeURIComponent(action)}`, {
@@ -35,12 +39,12 @@ async function getJson<T>(mode: Mode, action: string): Promise<T> {
 
 export async function fetchInventory(mode: Mode): Promise<InventoryItem[]> {
   const data = await getJson<unknown>(mode, 'inventory');
-  if (!Array.isArray(data)) return [];
+  if (!Array.isArray(data)) throw new Error('Unexpected inventory response');
 
   return data.map((row: any) => ({
     item_id: String(row.item_id || '').trim(),
     item_name: String(row.item_name || '').trim(),
-    category: (String(row.category || '').trim() as InventoryCategory) || 'd',
+    category: toCategory(String(row.category || 'd').trim()),
     price: Number(row.price || 0),
     active: Number(row.active || 0),
     image_url: String(row.image_url || '').trim(),
