@@ -1,29 +1,60 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
+import type { Mode } from './Inventory';
+import { checkOwnerCode } from '../sheets';
 
-/** Keeps helpers from changing things by accident. It is not security: this code is public. */
-const OWNER_CODE = '261';
+const errors = {
+  wrong: '安全碼不對',
+  locked: '輸入錯誤太多次，請一小時後再試',
+  not_set: 'Apps Script 還沒設定安全碼（OWNER_CODE）',
+  outdated: 'Apps Script 還沒更新，無法確認安全碼',
+  failed: '無法確認安全碼，請檢查網路後再試一次',
+};
 
 type Props = {
-  onUnlock: () => void;
+  mode: Mode;
+  /** Gets the code, which the Apps Script asks for again when saving. */
+  onUnlock: (code: string) => void;
   onCancel: () => void;
 };
 
 /** Asks for the security code, each time because helpers share the device. */
-export function CodeDialog({ onUnlock, onCancel }: Props) {
+export function CodeDialog({ mode, onUnlock, onCancel }: Props) {
   const [code, setCode] = useState('');
-  const [wrong, setWrong] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [error, setError] = useState<keyof typeof errors | null>(null);
 
-  const submit = (event: FormEvent) => {
+  // The answer can arrive after 取消.
+  const cancelled = useRef(false);
+
+  const cancel = () => {
+    cancelled.current = true;
+    onCancel();
+  };
+
+  const submit = async (event: FormEvent) => {
     event.preventDefault();
     // Chinese keyboards can type full-width digits.
-    if (code.normalize('NFKC').trim() === OWNER_CODE) return onUnlock();
-    setCode('');
-    setWrong(true);
+    const typed = code.normalize('NFKC').trim();
+    if (checking || !typed) return;
+
+    setChecking(true);
+    setError(null);
+    try {
+      const { status } = await checkOwnerCode(mode, typed);
+      if (cancelled.current) return;
+      if (status === 'ok') return onUnlock(typed);
+      setError(status);
+      setCode('');
+    } catch (reason) {
+      console.error('Failed to check the code:', reason);
+      setError(reason instanceof Error && reason.message === 'Unknown action' ? 'outdated' : 'failed');
+    }
+    setChecking(false);
   };
 
   return (
-    <Dialog.Root open onOpenChange={open => !open && onCancel()}>
+    <Dialog.Root open onOpenChange={open => !open && cancel()}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/45" />
         {/* Near the top, so the keyboard does not cover it. */}
@@ -45,25 +76,25 @@ export function CodeDialog({ onUnlock, onCancel }: Props) {
               onChange={event => setCode(event.target.value)}
               className="mt-4 w-full rounded-2xl border border-stone-200 bg-stone-50 px-4 py-3 text-2xl tracking-widest text-stone-900 outline-none [-webkit-text-security:disc] focus:border-stone-400"
             />
-            {wrong && (
+            {error && (
               <p role="alert" className="mt-3 font-medium text-rose-700">
-                安全碼不對
+                {errors[error]}
               </p>
             )}
             <div className="mt-6 flex gap-3">
               <button
                 type="button"
-                onClick={onCancel}
+                onClick={cancel}
                 className="flex-1 rounded-2xl border border-stone-200 bg-white px-4 py-3 font-semibold text-stone-700 transition hover:bg-stone-100"
               >
                 取消
               </button>
               <button
                 type="submit"
-                disabled={!code.trim()}
+                disabled={checking || !code.trim()}
                 className="flex-1 rounded-2xl bg-stone-900 px-4 py-3 font-semibold text-white transition hover:bg-stone-800 disabled:cursor-not-allowed disabled:bg-stone-300"
               >
-                確定
+                {checking ? '確認中…' : '確定'}
               </button>
             </div>
           </form>

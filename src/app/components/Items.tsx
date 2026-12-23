@@ -24,11 +24,12 @@ const categories = Object.keys(categoryNames) as InventoryCategory[];
 /** The price of 其他 is typed for each order. */
 const hasOwnPrice = (item: InventoryItem) => !item.item_id.endsWith('-other');
 
-/** Every item on the menu, with the ones no longer sold at the bottom. Changing or adding one asks for the code. */
+/** Every item on the menu, with the ones no longer sold at the bottom. They can only be changed or added to after pressing 編輯 and entering the code. */
 export function Items({ mode, inventory, onReload, onSaved, onBack }: ItemsProps) {
-  const [editing, setEditing] = useState(false);
-  /** What to open once the code is entered. */
-  const [locked, setLocked] = useState<'edit' | 'new' | null>(null);
+  /** The security code while editing. */
+  const [code, setCode] = useState<string | null>(null);
+  const editing = code !== null;
+  const [askingCode, setAskingCode] = useState(false);
   const [opened, setOpened] = useState<InventoryItem | 'new' | null>(null);
 
   const reload = () => {
@@ -56,25 +57,25 @@ export function Items({ mode, inventory, onReload, onSaved, onBack }: ItemsProps
         <h2 className="text-2xl font-semibold tracking-tight">品項管理</h2>
         <div className="flex gap-3">
           {editing ? (
-            <button
-              type="button"
-              onClick={() => setEditing(false)}
-              className="flex items-center gap-2 rounded-2xl bg-stone-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-stone-800"
-            >
-              <Check className="h-4 w-4" />
-              完成
-            </button>
-          ) : (
             <>
-              <button type="button" onClick={() => setLocked('new')} className={buttonClass}>
+              <button type="button" onClick={() => setOpened('new')} className={buttonClass}>
                 <Plus className="h-4 w-4" />
                 新增
               </button>
-              <button type="button" onClick={() => setLocked('edit')} className={buttonClass}>
-                <Pencil className="h-4 w-4" />
-                編輯
+              <button
+                type="button"
+                onClick={() => setCode(null)}
+                className="flex items-center gap-2 rounded-2xl bg-stone-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-stone-800"
+              >
+                <Check className="h-4 w-4" />
+                完成
               </button>
             </>
+          ) : (
+            <button type="button" onClick={() => setAskingCode(true)} className={buttonClass}>
+              <Pencil className="h-4 w-4" />
+              編輯
+            </button>
           )}
           <button type="button" onClick={onBack} className={buttonClass}>
             <ArrowLeft className="h-4 w-4" />
@@ -112,20 +113,21 @@ export function Items({ mode, inventory, onReload, onSaved, onBack }: ItemsProps
         </section>
       ))}
 
-      {locked && (
+      {askingCode && (
         <CodeDialog
-          onUnlock={() => {
-            if (locked === 'edit') setEditing(true);
-            else setOpened('new');
-            setLocked(null);
+          mode={mode}
+          onUnlock={entered => {
+            setAskingCode(false);
+            setCode(entered);
           }}
-          onCancel={() => setLocked(null)}
+          onCancel={() => setAskingCode(false)}
         />
       )}
 
-      {opened && (
+      {opened && code !== null && (
         <ItemDialog
           mode={mode}
+          code={code}
           item={opened === 'new' ? null : opened}
           inventory={inventory}
           onClose={() => setOpened(null)}
@@ -138,13 +140,14 @@ export function Items({ mode, inventory, onReload, onSaved, onBack }: ItemsProps
 }
 
 type DialogProps = Pick<ItemsProps, 'mode' | 'inventory' | 'onSaved'> & {
+  code: string;
   /** Null when adding an item. */
   item: InventoryItem | null;
   onClose: () => void;
   onReload: () => void;
 };
 
-function ItemDialog({ mode, item, inventory, onClose, onReload, onSaved }: DialogProps) {
+function ItemDialog({ mode, code, item, inventory, onClose, onReload, onSaved }: DialogProps) {
   const [name, setName] = useState(item?.item_name ?? '');
   const [category, setCategory] = useState<InventoryCategory>(item?.category ?? 'd');
   const [price, setPrice] = useState(item ? String(item.price) : '');
@@ -195,7 +198,7 @@ function ItemDialog({ mode, item, inventory, onClose, onReload, onSaved }: Dialo
     setSaving(true);
     setError('');
     try {
-      const { status } = await saveItem(mode, item, updated, photo);
+      const { status } = await saveItem(mode, code, item, updated, photo);
       if (status === 'changed') {
         toast.error('這個品項在 Google Sheet 已經變更，請再看一次');
         onReload();

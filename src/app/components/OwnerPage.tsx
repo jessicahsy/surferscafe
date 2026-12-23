@@ -191,7 +191,11 @@ function History({ mode, history, items, onReload, onEnterTest }: HistoryProps) 
       )}
 
       {testStep === 'code' && (
-        <CodeDialog onUnlock={() => setTestStep('confirm')} onCancel={() => setTestStep(null)} />
+        <CodeDialog
+          mode={mode}
+          onUnlock={() => setTestStep('confirm')}
+          onCancel={() => setTestStep(null)}
+        />
       )}
       {onEnterTest && testStep === 'confirm' && (
         <TestModeDialog onConfirm={onEnterTest} onCancel={() => setTestStep(null)} />
