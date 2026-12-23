@@ -1,9 +1,26 @@
 import type { Order } from './App';
 import { SHEETS_WEBAPP_URL } from './components/Inventory';
-import { cafePayments } from './orderMath';
+import { cafePayments, orderDateKey, type DaySummary } from './orderMath';
+
+export type DailyLog = {
+  date: string;
+  orders_count: number;
+  revenue: number;
+  cash_amount: number;
+  line_amount: number;
+  jko_amount: number;
+  card_amount: number;
+  settled_at: string;
+};
+
+export type CloseMode = 'check' | 'combine' | 'overwrite';
+
+export type CloseResult =
+  | { status: 'created' | 'combined' | 'overwritten' | 'already_logged'; saved: DailyLog }
+  | { status: 'conflict'; existing: DailyLog };
 
 /** Apps Script answers 200 even when it fails, so the body has to be checked too. */
-export async function postToSheets<T>(payload: Record<string, unknown>): Promise<T> {
+async function postToSheets<T>(payload: Record<string, unknown>): Promise<T> {
   const res = await fetch(SHEETS_WEBAPP_URL, {
     method: 'POST',
     cache: 'no-store',
@@ -29,6 +46,7 @@ const methodCodes: Record<string, string> = {
 export async function logOrder(order: Order) {
   await postToSheets({
     action: 'logOrder',
+    date: orderDateKey(order),
     order: {
       orderId: order.id,
       orderTotal: order.cafeTotal,
@@ -46,4 +64,34 @@ export async function logOrder(order: Order) {
 
 export async function logExpense(date: string, item: string, amount: number) {
   await postToSheets({ action: 'logExpense', date, item, amount });
+}
+
+/**
+ * Uses its own action so that an Apps Script without it answers "Unknown action"
+ * and writes nothing, instead of overwriting the day's log.
+ */
+export async function closeDay(
+  date: string,
+  closeId: string,
+  summary: DaySummary,
+  mode: CloseMode
+): Promise<CloseResult> {
+  return postToSheets<CloseResult>({
+    action: 'closeDay',
+    mode,
+    date,
+    closeId,
+    settledAt: new Date().toLocaleTimeString('en-US', {
+      hour: 'numeric',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: true,
+    }),
+    orderCount: summary.orderCount,
+    revenue: summary.total,
+    cashAmount: summary.payments['現金'],
+    lineAmount: summary.payments['LINE Pay'],
+    jkoAmount: summary.payments['街口支付'],
+    cardAmount: summary.payments['刷卡'],
+  });
 }

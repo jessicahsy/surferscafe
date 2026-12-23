@@ -4,6 +4,7 @@ import { Menu } from './components/Menu';
 import { Checkout } from './components/Checkout';
 import { ActiveOrders } from './components/ActiveOrders';
 import { DailySummary } from './components/DailySummary';
+import { CloseDay } from './components/CloseDay';
 import { ExpenseEntry } from './components/ExpenseEntry';
 import { LayoutGrid, ClipboardList, BarChart3, DollarSign } from 'lucide-react';
 
@@ -12,12 +13,12 @@ import { getMenuImageUrl } from './images';
 import {
   formatLocalDateKey,
   isUnpaid,
+  orderDateKey,
   payOrder,
   summarizeOrders,
-  type DaySummary,
   type PaidMethod,
 } from './orderMath';
-import { logExpense, logOrder, postToSheets } from './sheets';
+import { closeDay, logExpense, logOrder, type CloseMode } from './sheets';
 
 const STORAGE_KEYS = {
   orders: 'menu_system_orders_v1',
@@ -71,17 +72,6 @@ type StoredOrder = Omit<Order, 'timestamp'> & {
   timestamp: string;
 };
 
-type SettlementPopup = {
-  open: boolean;
-  success: boolean;
-  orderCount: number;
-  total: number;
-  cashAmount: number;
-  lineAmount: number;
-  jkoAmount: number;
-  cardAmount: number;
-};
-
 function toStoredOrder(order: Order): StoredOrder {
   return {
     ...order,
@@ -118,25 +108,6 @@ function readStoredNextOrderNumber(): number {
   }
 }
 
-async function logDailySummary(summary: DaySummary) {
-  await postToSheets({
-    action: 'logDailySummary',
-    date: formatLocalDateKey(new Date()),
-    revenue: summary.total,
-    orderCount: summary.orderCount,
-    settledAt: new Date().toLocaleTimeString('en-US', {
-      hour: 'numeric',
-      minute: '2-digit',
-      second: '2-digit',
-      hour12: true,
-    }),
-    cashAmount: summary.payments['現金'],
-    lineAmount: summary.payments['LINE Pay'],
-    jkoAmount: summary.payments['街口支付'],
-    cardAmount: summary.payments['刷卡'],
-  });
-}
-
 export default function App() {
   const [currentView, setCurrentView] = useState<View>('menu');
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -145,7 +116,7 @@ export default function App() {
   const [nextOrderNumber, setNextOrderNumber] = useState<number>(() =>
     readStoredNextOrderNumber()
   );
-  const [settlementPopup, setSettlementPopup] = useState<SettlementPopup | null>(null);
+  const [closingDate, setClosingDate] = useState<string | null>(null);
 
   useEffect(() => {
     try {
@@ -317,44 +288,28 @@ export default function App() {
     await reportOrderLog(paid);
   };
 
-  const settleToday = async () => {
-    const confirmed = window.confirm(
-      '確定要進行今日結算嗎？這將清除目前畫面並重置編號。'
-    );
+  const closeOrders = async (date: string, newlyPaid: Order[], mode: CloseMode) => {
+    const paidById = new Map(newlyPaid.map(order => [order.id, order]));
+    const current = orders.map(order => paidById.get(order.id) ?? order);
 
-    if (!confirmed) return;
-
-    const summary = summarizeOrders(orders);
-    let success = true;
-    try {
-      await logDailySummary(summary);
-    } catch (error) {
-      console.error('Failed to log daily summary:', error);
-      success = false;
+    if (newlyPaid.length > 0) {
+      setOrders(current);
+      await Promise.all(newlyPaid.map(reportOrderLog));
     }
 
-    setSettlementPopup({
-      open: true,
-      success,
-      orderCount: summary.orderCount,
-      total: summary.total,
-      cashAmount: summary.payments['現金'],
-      lineAmount: summary.payments['LINE Pay'],
-      jkoAmount: summary.payments['街口支付'],
-      cardAmount: summary.payments['刷卡'],
-    });
+    const closing = current.filter(order => orderDateKey(order) === date && !isUnpaid(order));
+    // The same orders always give the same id, so a retry after a lost reply is not added twice.
+    const closeId = closing.map(order => `${order.id}@${order.timestamp.getTime()}`).join();
+    const result = await closeDay(date, closeId, summarizeOrders(closing), mode);
 
-    setOrders([]);
-    setCart([]);
-    setNextOrderNumber(1);
-    setCurrentView('menu');
-
-    try {
-      localStorage.removeItem(STORAGE_KEYS.orders);
-      localStorage.removeItem(STORAGE_KEYS.nextOrderNumber);
-    } catch (error) {
-      console.error('Failed to clear local storage:', error);
+    if (result.status !== 'conflict') {
+      const remaining = current.filter(order => !closing.includes(order));
+      setOrders(remaining);
+      // Orders are looked up by number, so only restart once none are left.
+      if (remaining.length === 0) setNextOrderNumber(1);
     }
+
+    return result;
   };
 
   const cartTotal = useMemo(
@@ -499,40 +454,20 @@ export default function App() {
         {currentView === 'summary' && (
           <DailySummary
             orders={orders}
-            onSettleToday={settleToday}
+            onSettleToday={() => setClosingDate(formatLocalDateKey(new Date()))}
           />
         )}
 
-      {settlementPopup?.open && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/45 px-4">
-          <div className="w-full max-w-md rounded-[28px] bg-white p-6 shadow-2xl">
-            <h3 className="text-2xl font-semibold tracking-tight text-stone-900">
-              {settlementPopup.success ? '記帳成功' : '記帳失敗'}
-            </h3>
-
-            <div className="mt-4 space-y-1 text-sm text-stone-600">
-              <p>訂單數：{settlementPopup.orderCount}</p>
-              <p>總金額：${settlementPopup.total.toLocaleString()}</p>
-            </div>
-
-            <div className="mt-4 space-y-1 text-sm text-stone-500">
-              <p>現金：${settlementPopup.cashAmount.toLocaleString()}</p>
-              <p>LINE Pay：${settlementPopup.lineAmount.toLocaleString()}</p>
-              <p>街口支付：${settlementPopup.jkoAmount.toLocaleString()}</p>
-              <p>刷卡：${settlementPopup.cardAmount.toLocaleString()}</p>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setSettlementPopup(null)}
-              className="mt-5 w-full rounded-2xl bg-stone-900 px-4 py-3 font-semibold text-white transition hover:bg-stone-800"
-            >
-              確定
-            </button>
-          </div>
-        </div>
-      )}
       </main>
+
+      {closingDate && (
+        <CloseDay
+          date={closingDate}
+          orders={orders.filter(order => orderDateKey(order) === closingDate)}
+          onClose={(paid, mode) => closeOrders(closingDate, paid, mode)}
+          onDismiss={() => setClosingDate(null)}
+        />
+      )}
 
       <Toaster position="top-center" richColors />
     </div>

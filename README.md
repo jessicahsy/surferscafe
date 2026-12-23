@@ -31,6 +31,7 @@ SurfersCafe is a point-of-sale style ordering interface for a café menu. It sup
 - `src/app/components/DailySummary.tsx` — revenue summary and daily settlement
 - `src/app/orderMath.ts` — revenue and payment calculations
 - `src/app/sheets.ts` — requests to the Google Sheet
+- `apps-script/Code.gs` — source copy of the Apps Script; paste it into the sheet's script editor and deploy a new version after changing it
 - `src/app/components/Menu.tsx` — menu listing and cart controls
 - `src/app/styles/` — CSS and theme files
 
