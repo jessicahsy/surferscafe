@@ -509,7 +509,7 @@ function Pos({ mode, hidden = false, onModeChange }: PosProps) {
               }`}
             >
               <BarChart3 className="h-4 w-4" />
-              今日結算
+              今日營業
             </button>
 
             <div className="ml-auto">
