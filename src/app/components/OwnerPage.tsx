@@ -173,6 +173,7 @@ function History({ mode, history, items, onReload, onEnterTest }: HistoryProps) 
       <Expenses
         mode={mode}
         expenses={history.expenses}
+        monthlySums={history.months}
         onChanged={onReload}
         onBack={() => setPage('history')}
       />
