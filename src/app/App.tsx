@@ -361,7 +361,8 @@ function Pos({ mode, hidden = false, onModeChange }: PosProps) {
     if (!order || !isUnpaid(order) || pendingPayments.current.has(orderId)) return;
     pendingPayments.current.add(orderId);
 
-    const paid = payOrder(order, method);
+    // Still to be made, unlike an order paid while closing the day.
+    const paid: Order = { ...payOrder(order, method), status: '製作中' };
     setOrders(prev => prev.map(o => (o.id === orderId ? paid : o)));
     await reportOrderLog(paid);
     pendingPayments.current.delete(orderId);
