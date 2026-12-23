@@ -27,11 +27,13 @@ type Props = {
   month: string;
   total: number;
   onMonthChange: (month: string) => void;
+  /** Shown under the total. */
+  action?: ReactNode;
   children: ReactNode;
 };
 
 /** One month at a time, with its total and buttons to the months around it. */
-export function MonthCard({ label, months, month, total, onMonthChange, children }: Props) {
+export function MonthCard({ label, months, month, total, onMonthChange, action, children }: Props) {
   const index = months.indexOf(month);
 
   return (
@@ -52,6 +54,7 @@ export function MonthCard({ label, months, month, total, onMonthChange, children
           <p className="mt-1 text-4xl font-semibold tracking-tight text-stone-900">
             ${total.toLocaleString()}
           </p>
+          {action}
         </div>
         <ArrowButton
           label="下個月"

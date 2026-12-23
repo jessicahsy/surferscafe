@@ -1,14 +1,14 @@
 import { useState, type FormEvent } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
-import { ArrowLeft, Check, ChevronDown, ChevronLeft, ChevronRight, Pencil } from 'lucide-react';
+import { ArrowLeft, ChartColumn, Check, ChevronDown, ChevronLeft, ChevronRight, Pencil } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Mode } from './Inventory';
 import { CodeDialog } from './CodeDialog';
 import { BarChart } from './BarChart';
 import { CategoryPie } from './CategoryPie';
 import { ArrowButton, MonthCard, buttonClass, cardClass, dayTitle, monthTitle, monthsOf, pad } from './MonthCard';
-import { SegmentedTabs } from './SegmentedTabs';
 import { categoryOf, expenseCategories, type ExpenseCategory } from '../expenseCategories';
+import { enterClass } from '../transitions';
 import { scrollTargetClass, useScrollTo } from '../useScrollTo';
 import { changeExpense, type Expense, type SalesHistory } from '../sheets';
 
@@ -33,7 +33,7 @@ function sumByCategory(expenses: Expense[]) {
   return sums;
 }
 
-/** One month's total, then charts, then its expenses. They can only be changed after pressing 編輯 and entering the code. */
+/** One month's total, categories and expenses, or a year with a bar for each month. Expenses can only be changed after pressing 編輯 and entering the code. */
 export function Expenses({ mode, expenses, monthlySums, onChanged, onBack }: Props) {
   const [selected, setSelected] = useState<string | null>(null);
   /** The security code while editing. */
@@ -42,7 +42,8 @@ export function Expenses({ mode, expenses, monthlySums, onChanged, onBack }: Pro
   const [askingCode, setAskingCode] = useState(false);
   const [opened, setOpened] = useState<Expense | null>(null);
   const [hidden, setHidden] = useState<ExpenseCategory[]>([]);
-  const [pieOfYear, setPieOfYear] = useState(false);
+  /** Shows the year with a bar for each month, instead of one month. */
+  const [ofYear, setOfYear] = useState(false);
   /** The month listed in full. */
   const [expanded, setExpanded] = useState<string | null>(null);
   const [listRef, scrollToList] = useScrollTo<HTMLElement>();
@@ -77,23 +78,37 @@ export function Expenses({ mode, expenses, monthlySums, onChanged, onBack }: Pro
     inYear
       .filter(({ date, item }) => date.startsWith(key) && hidden.includes(categoryOf(item)))
       .reduce((sum, { amount }) => sum + amount, 0);
-  const pieExpenses = pieOfYear ? inYear : shown;
+  const yearTotal = months
+    .filter(key => year && key.startsWith(year))
+    .reduce((sum, key) => sum + (totals.get(key) ?? 0), 0);
   /** Months of this year that have a total but no expenses to sort. */
   const hasUnsorted = months.some(
     key => year && key.startsWith(year) && !inYear.some(({ date }) => date.startsWith(key))
   );
-  const yearTab = `${year}年`;
-  const monthTab = `${Number(month?.slice(5))}月`;
 
   // Older months only have a total, and an older script does not say which row each expense is in.
   const canEdit = shown.some(expense => expense.row);
+
+  const pie = (pieExpenses: Expense[], note: string) => (
+    <div className="mt-6 border-t border-stone-100 pt-6">
+      <CategoryPie
+        amounts={sumByCategory(pieExpenses)}
+        hidden={hidden}
+        onToggle={category =>
+          // Kept in the order of the list, for the line above the bars.
+          setHidden(expenseCategories.filter(option => hidden.includes(option) !== (option === category)))
+        }
+      />
+      <p className="mt-4 text-center text-sm text-stone-500">{note}</p>
+    </div>
+  );
 
   return (
     <div className="mx-auto max-w-3xl space-y-5 px-4 py-8 md:px-6">
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-2xl font-semibold tracking-tight">支出記錄</h2>
         <div className="flex gap-3">
-          {canEdit && (
+          {canEdit && !ofYear && (
             <button
               type="button"
               onClick={() => (editing ? setCode(null) : setAskingCode(true))}
@@ -107,7 +122,7 @@ export function Expenses({ mode, expenses, monthlySums, onChanged, onBack }: Pro
               {editing ? '完成' : '編輯'}
             </button>
           )}
-          <button type="button" onClick={onBack} className={buttonClass}>
+          <button type="button" onClick={ofYear ? () => setOfYear(false) : onBack} className={buttonClass}>
             <ArrowLeft className="h-4 w-4" />
             返回
           </button>
@@ -116,15 +131,9 @@ export function Expenses({ mode, expenses, monthlySums, onChanged, onBack }: Pro
 
       {!month && <p className="text-stone-500">尚無支出紀錄</p>}
 
-      {month && (
-        <MonthCard
-          label="支出"
-          months={months}
-          month={month}
-          total={totals.get(month) ?? 0}
-          onMonthChange={setSelected}
-        >
-          <div className="mt-6 flex items-center justify-between border-t border-stone-100 pt-6">
+      {month && ofYear && (
+        <section key="year" className={`${cardClass} ${enterClass}`}>
+          <div className="flex items-center justify-between">
             <ArrowButton
               label="上一年"
               disabled={!earlierMonth}
@@ -132,14 +141,12 @@ export function Expenses({ mode, expenses, monthlySums, onChanged, onBack }: Pro
             >
               <ChevronLeft className="h-5 w-5" />
             </ArrowButton>
-            <h3 className="text-center text-lg font-semibold text-stone-900">
-              {year}年每月支出
-              {hidden.length > 0 && (
-                <span className="block text-sm font-medium text-stone-500">
-                  不含{hidden.map(({ name }) => name).join('、')}
-                </span>
-              )}
-            </h3>
+            <div className="text-center">
+              <h3 className="text-sm font-medium text-stone-500">{year}年支出</h3>
+              <p className="mt-1 text-4xl font-semibold tracking-tight text-stone-900">
+                ${yearTotal.toLocaleString()}
+              </p>
+            </div>
             <ArrowButton
               label="下一年"
               disabled={!laterMonth}
@@ -148,6 +155,10 @@ export function Expenses({ mode, expenses, monthlySums, onChanged, onBack }: Pro
               <ChevronRight className="h-5 w-5" />
             </ArrowButton>
           </div>
+          <p className="mt-4 text-center text-sm text-stone-500">
+            點一個月份看明細
+            {hidden.length > 0 && `，長條圖不含${hidden.map(({ name }) => name).join('、')}`}
+          </p>
           <BarChart
             bars={Array.from({ length: 12 }, (_, index) => {
               const key = `${year}-${pad(index + 1)}`;
@@ -159,44 +170,45 @@ export function Expenses({ mode, expenses, monthlySums, onChanged, onBack }: Pro
                 value: total === undefined ? null : total - hiddenIn(key),
               };
             })}
-            selected={month}
-            onSelect={key => totals.has(key) && setSelected(key)}
+            onSelect={key => {
+              if (!totals.has(key)) return;
+              setSelected(key);
+              setOfYear(false);
+            }}
           />
-
-          {inYear.length > 0 && (
-            <div className="mt-6 border-t border-stone-100 pt-6">
-              <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-                <h3 className="text-lg font-semibold text-stone-900">支出分類</h3>
-                <SegmentedTabs
-                  options={[monthTab, yearTab]}
-                  active={pieOfYear ? yearTab : monthTab}
-                  onChange={option => setPieOfYear(option === yearTab)}
-                />
-              </div>
-              {pieExpenses.length === 0 ? (
-                <p className="text-center text-stone-500">這個月沒有支出明細，無法分類</p>
-              ) : (
-                <CategoryPie
-                  amounts={sumByCategory(pieExpenses)}
-                  hidden={hidden}
-                  onToggle={category =>
-                    // Kept in the order of the list, for the line above the bars.
-                    setHidden(
-                      expenseCategories.filter(option => hidden.includes(option) !== (option === category))
-                    )
-                  }
-                />
-              )}
-              <p className="mt-4 text-center text-sm text-stone-500">
-                點一個分類，圖表就不計入
-                {pieOfYear && hasUnsorted && '。沒有支出明細的月份不在圓餅圖內'}
-              </p>
-            </div>
-          )}
-        </MonthCard>
+          {inYear.length > 0 &&
+            pie(
+              inYear,
+              `點一個分類，圖表就不計入${hasUnsorted ? '。沒有支出明細的月份不在圓餅圖內' : ''}`
+            )}
+        </section>
       )}
 
-      {month && (
+      {month && !ofYear && (
+        <div key="month" className={enterClass}>
+          <MonthCard
+            label="支出"
+            months={months}
+            month={month}
+            total={totals.get(month) ?? 0}
+            onMonthChange={setSelected}
+            action={
+              <button
+                type="button"
+                onClick={() => setOfYear(true)}
+                className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-stone-100 px-4 py-2.5 text-sm font-semibold text-stone-700 transition hover:bg-stone-200"
+              >
+                <ChartColumn className="h-4 w-4" />
+                看全年
+              </button>
+            }
+          >
+            {shown.length > 0 && pie(shown, '點一個分類，圓餅圖就不計入')}
+          </MonthCard>
+        </div>
+      )}
+
+      {month && !ofYear && (
         <section ref={listRef} className={`${cardClass} ${scrollTargetClass}`}>
           <h3 className="text-lg font-semibold text-stone-900">
             {monthTitle(month)}明細
