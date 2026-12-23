@@ -5,6 +5,7 @@ import { Checkout } from './components/Checkout';
 import { ActiveOrders } from './components/ActiveOrders';
 import { DailySummary } from './components/DailySummary';
 import { Home } from './components/Home';
+import { Guide } from './components/Guide';
 import { CloseDay } from './components/CloseDay';
 import { ExpenseEntry } from './components/ExpenseEntry';
 import { House, LayoutGrid, ClipboardList, BarChart3, DollarSign } from 'lucide-react';
@@ -71,7 +72,7 @@ export type Order = {
 };
 
 
-type View = 'home' | 'menu' | 'checkout' | 'orders' | 'summary' | 'expense';
+type View = 'home' | 'guide' | 'menu' | 'checkout' | 'orders' | 'summary' | 'expense';
 
 type StoredOrder = Omit<Order, 'timestamp'> & {
   timestamp: string;
@@ -488,8 +489,11 @@ export default function App() {
             unclosedDays={unclosedDays}
             onCloseDay={setClosingDate}
             onStart={() => setCurrentView('menu')}
+            onOpenGuide={() => setCurrentView('guide')}
           />
         )}
+
+        {currentView === 'guide' && <Guide />}
 
         {currentView === 'menu' && (
           <Menu
