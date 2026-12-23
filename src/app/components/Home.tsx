@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import type { Order } from '../App';
 import { isUnpaid, orderDateKey, summarizeOrders } from '../orderMath';
+import { LogSummary } from './LogSummary';
 import { fetchLatestLog, type DailyLog } from '../sheets';
 
 type Props = {
@@ -61,10 +62,10 @@ export function Home({ today, orders, unclosedDays, onCloseDay, onStart }: Props
                 <AlertTriangle className="h-5 w-5" />
                 {date} 尚未結算
               </p>
-              <p className="mt-1 text-sm text-stone-700">
-                {summary.orderCount} 張已付款訂單 · 營業額 {money(summary.total)}
-                {unpaidCount > 0 && ` · ${unpaidCount} 張未付款`}
+              <p className="mt-1 text-stone-700">
+                營業額 <span className="text-2xl font-semibold text-stone-900">{money(summary.total)}</span>
               </p>
+              {unpaidCount > 0 && <p className="mt-1 text-sm text-rose-700">{unpaidCount} 張未付款</p>}
             </div>
             <button
               type="button"
@@ -84,12 +85,8 @@ export function Home({ today, orders, unclosedDays, onCloseDay, onStart }: Props
         {state === 'ready' && !log && <p className="mt-3 text-stone-500">尚無結算紀錄</p>}
         {state === 'ready' && log && (
           <>
-            <p className="mt-2 text-lg font-semibold text-stone-900">{log.date}</p>
-            <p className="mt-1 text-4xl font-semibold tracking-tight text-stone-900">{money(log.revenue)}</p>
-            <p className="mt-3 text-sm text-stone-600">
-              {log.orders_count} 張訂單 · 現金 {money(log.cash_amount)} · LINE Pay {money(log.line_amount)} ·
-              街口支付 {money(log.jko_amount)} · 刷卡 {money(log.card_amount)}
-            </p>
+            <p className="mb-4 mt-2 text-lg font-semibold text-stone-900">{log.date}</p>
+            <LogSummary logs={[{ title: '營業額', log }]} />
           </>
         )}
       </div>
