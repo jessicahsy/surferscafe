@@ -1,9 +1,11 @@
 import { useState, type FormEvent } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
-import { ArrowLeft, Check, Pencil } from 'lucide-react';
+import { ArrowLeft, Check, ChevronLeft, ChevronRight, Pencil } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Mode } from './Inventory';
-import { MonthCard, buttonClass, dayTitle, monthsOf } from './MonthCard';
+import { BarChart } from './BarChart';
+import { ArrowButton, MonthCard, buttonClass, cardClass, dayTitle, monthsOf, pad } from './MonthCard';
+import { scrollTargetClass, useScrollTo } from '../useScrollTo';
 import { changeExpense, type Expense } from '../sheets';
 
 type Props = {
@@ -14,15 +16,28 @@ type Props = {
   onBack: () => void;
 };
 
-/** Logged expenses, one month at a time. They can only be changed after pressing 編輯. */
+/** Logged expenses by month, with the tapped month listed below. They can only be changed after pressing 編輯. */
 export function Expenses({ mode, expenses, onChanged, onBack }: Props) {
   const [selected, setSelected] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [opened, setOpened] = useState<Expense | null>(null);
+  const [listRef, scrollToList] = useScrollTo<HTMLDivElement>();
 
   const months = monthsOf(expenses.map(expense => expense.date));
   // The selected month disappears when its only expense is deleted.
   const month = selected && months.includes(selected) ? selected : months[months.length - 1];
+
+  const totals = new Map<string, number>();
+  expenses.forEach(({ date, amount }) => {
+    const key = date.slice(0, 7);
+    totals.set(key, (totals.get(key) ?? 0) + amount);
+  });
+
+  const year = month?.slice(0, 4);
+  /** The month to open in another year: its latest. */
+  const earlierMonth = months.filter(key => year && key < year).pop();
+  const laterMonths = months.filter(key => year && key.slice(0, 4) > year);
+  const laterMonth = laterMonths.filter(key => key.startsWith(laterMonths[0].slice(0, 4))).pop();
 
   const shown = expenses
     .filter(expense => month && expense.date.startsWith(month))
@@ -60,37 +75,78 @@ export function Expenses({ mode, expenses, onChanged, onBack }: Props) {
       {!month && <p className="text-stone-500">尚無支出紀錄</p>}
 
       {month && (
-        <MonthCard
-          label="支出"
-          months={months}
-          month={month}
-          total={shown.reduce((sum, expense) => sum + expense.amount, 0)}
-          onMonthChange={setSelected}
-        >
-          {editing && (
-            <p className="mt-6 text-center text-sm font-medium text-stone-700">點一筆支出來修改或刪除</p>
-          )}
-          <ul className={editing ? 'mt-3 space-y-2' : 'mt-6 divide-y divide-stone-100'}>
-            {shown.map((expense, index) => (
-              <li key={expense.row ?? index}>
-                <button
-                  type="button"
-                  disabled={!editing || !expense.row}
-                  onClick={() => setOpened(expense)}
-                  className={`flex w-full items-center gap-3 px-3 py-3 text-left transition ${
-                    editing ? 'rounded-2xl border border-stone-300 bg-stone-50 hover:bg-stone-100' : ''
-                  }`}
-                >
-                  <span className="w-24 shrink-0 text-sm text-stone-500">{dayTitle(expense.date)}</span>
-                  <span className="min-w-0 flex-1 break-words text-stone-900">{expense.item}</span>
-                  <span className="font-semibold tabular-nums text-stone-900">
-                    ${expense.amount.toLocaleString()}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </MonthCard>
+        <section className={cardClass}>
+          <div className="flex items-center justify-between">
+            <ArrowButton
+              label="上一年"
+              disabled={!earlierMonth}
+              onClick={() => earlierMonth && setSelected(earlierMonth)}
+            >
+              <ChevronLeft className="h-5 w-5" />
+            </ArrowButton>
+            <h3 className="text-2xl font-semibold tracking-tight text-stone-900">{year}</h3>
+            <ArrowButton
+              label="下一年"
+              disabled={!laterMonth}
+              onClick={() => laterMonth && setSelected(laterMonth)}
+            >
+              <ChevronRight className="h-5 w-5" />
+            </ArrowButton>
+          </div>
+          <BarChart
+            bars={Array.from({ length: 12 }, (_, index) => {
+              const key = `${year}-${pad(index + 1)}`;
+              return {
+                key,
+                title: `${index + 1}月`,
+                axisLabel: String(index + 1),
+                value: totals.get(key) ?? null,
+              };
+            })}
+            selected={month}
+            onSelect={key => {
+              if (!totals.has(key)) return;
+              setSelected(key);
+              scrollToList();
+            }}
+          />
+        </section>
+      )}
+
+      {month && (
+        <div ref={listRef} className={scrollTargetClass}>
+          <MonthCard
+            label="支出"
+            months={months}
+            month={month}
+            total={shown.reduce((sum, expense) => sum + expense.amount, 0)}
+            onMonthChange={setSelected}
+          >
+            {editing && (
+              <p className="mt-6 text-center text-sm font-medium text-stone-700">點一筆支出來修改或刪除</p>
+            )}
+            <ul className={editing ? 'mt-3 space-y-2' : 'mt-6 divide-y divide-stone-100'}>
+              {shown.map((expense, index) => (
+                <li key={expense.row ?? index}>
+                  <button
+                    type="button"
+                    disabled={!editing || !expense.row}
+                    onClick={() => setOpened(expense)}
+                    className={`flex w-full items-center gap-3 px-3 py-3 text-left transition ${
+                      editing ? 'rounded-2xl border border-stone-300 bg-stone-50 hover:bg-stone-100' : ''
+                    }`}
+                  >
+                    <span className="w-24 shrink-0 text-sm text-stone-500">{dayTitle(expense.date)}</span>
+                    <span className="min-w-0 flex-1 break-words text-stone-900">{expense.item}</span>
+                    <span className="font-semibold tabular-nums text-stone-900">
+                      ${expense.amount.toLocaleString()}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </MonthCard>
+        </div>
       )}
 
       {opened && (

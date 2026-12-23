@@ -4,9 +4,11 @@ import { toast } from 'sonner';
 import type { Mode } from './Inventory';
 import { BarChart, money } from './BarChart';
 import { Expenses } from './Expenses';
-import { ArrowButton, MonthCard, buttonClass, cardClass, dayTitle, monthTitle, monthsOf, pad } from './MonthCard';
+import { DailyCalendar } from './DailyCalendar';
+import { ArrowButton, buttonClass, cardClass, monthTitle, monthsOf, pad } from './MonthCard';
 import { TestModeDialog } from './TestMode';
 import { YearTable } from './YearTable';
+import { scrollTargetClass, useScrollTo } from '../useScrollTo';
 import { fetchHistory, type SalesHistory } from '../sheets';
 
 type Sums = { revenue: number; expense: number };
@@ -195,6 +197,7 @@ function Overview({ history: { months, days } }: { history: SalesHistory }) {
   const [year, setYear] = useState(years[years.length - 1]);
   const [measure, setMeasure] = useState(measures[0]);
   const [month, setMonth] = useState<string | null>(null);
+  const [detailsRef, scrollToDetails] = useScrollTo<HTMLDivElement>();
 
   const now = new Date();
   const isThisYear = year === String(now.getFullYear());
@@ -298,33 +301,37 @@ function Overview({ history: { months, days } }: { history: SalesHistory }) {
             };
           })}
           selected={month}
-          onSelect={key => setMonth(key === month ? null : key)}
-        />
-
-        {month && !dailyMonths.includes(month) && (
-          <p className="mt-4 text-center text-sm text-stone-500">{monthTitle(month)}沒有每日紀錄</p>
-        )}
-        {!month && dailyMonths.some(key => key.startsWith(year)) && (
-          <p className="mt-4 text-center text-sm text-stone-500">點一個月份看每日營業額</p>
-        )}
-      </section>
-
-      {month && dailyMonths.includes(month) && (
-        <Days
-          days={days}
-          months={dailyMonths}
-          month={month}
-          onMonthChange={next => {
-            setYear(next.slice(0, 4));
-            setMonth(next);
+          onSelect={key => {
+            setMonth(key);
+            scrollToDetails();
           }}
         />
+      </section>
+
+      {month && (
+        <div ref={detailsRef} className={scrollTargetClass}>
+          {dailyMonths.includes(month) ? (
+            <DailyCalendar
+              days={days}
+              months={dailyMonths}
+              month={month}
+              onMonthChange={next => {
+                setYear(next.slice(0, 4));
+                setMonth(next);
+              }}
+            />
+          ) : (
+            <p className={`${cardClass} text-center text-stone-500`}>{monthTitle(month)}沒有每日紀錄</p>
+          )}
+        </div>
       )}
 
-      <section className={cardClass}>
-        <h3 className="text-lg font-semibold text-stone-900">歷年比較：{measure.name}</h3>
-        <YearTable years={years} valueOf={key => valueOf(key, measure)} tint={measure.tint} />
-      </section>
+      <YearTable
+        title={`歷年比較：${measure.name}`}
+        years={years}
+        valueOf={key => valueOf(key, measure)}
+        tint={measure.tint}
+      />
     </>
   );
 }
@@ -354,47 +361,5 @@ function Change({ label, current, previous, moreIsBetter }: ChangeProps) {
       </span>
       {label}
     </span>
-  );
-}
-
-type DaysProps = {
-  days: SalesHistory['days'];
-  months: string[];
-  month: string;
-  onMonthChange: (month: string) => void;
-};
-
-/** Revenue for each day of one month. */
-function Days({ days, months, month, onMonthChange }: DaysProps) {
-  const [year, monthNumber] = month.split('-').map(Number);
-  const bars = range(new Date(year, monthNumber, 0).getDate()).map(index => {
-    const date = `${month}-${pad(index + 1)}`;
-    return {
-      key: date,
-      title: dayTitle(date),
-      axisLabel: index % 7 === 0 ? `${monthNumber}/${index + 1}` : '',
-      value: days.get(date) ?? null,
-    };
-  });
-  const logged = bars.filter(bar => bar.value !== null);
-
-  return (
-    <MonthCard
-      label="每日營業額"
-      months={months}
-      month={month}
-      total={logged.reduce((sum, bar) => sum + bar.value!, 0)}
-      onMonthChange={onMonthChange}
-    >
-      <BarChart key={month} bars={bars} />
-      <ul className="mt-6 gap-x-10 text-sm sm:columns-2">
-        {logged.map(({ key, title, value }) => (
-          <li key={key} className="flex break-inside-avoid justify-between border-b border-stone-100 py-2">
-            <span className="text-stone-700">{title}</span>
-            <span className="font-semibold tabular-nums text-stone-900">{money(value!)}</span>
-          </li>
-        ))}
-      </ul>
-    </MonthCard>
   );
 }
