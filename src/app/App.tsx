@@ -21,11 +21,11 @@ import {
   isUnpaid,
   orderDateKey,
   payOrder,
-  summarizeOrders,
   type PaidMethod,
 } from './orderMath';
+import { orderKey, readUnconfirmedClosing, saveClosing } from './closing';
 import { TabPill, enterClass } from './transitions';
-import { closeDay, logExpense, logOrder, type CloseMode, type MessageDraft } from './sheets';
+import { logExpense, logOrder, type CloseMode, type MessageDraft } from './sheets';
 
 const STORAGE_KEYS = {
   live: {
@@ -371,23 +371,35 @@ function Pos({ mode, hidden = false, onModeChange }: PosProps) {
 
   const closeOrders = async (date: string, newlyPaid: Order[], closeMode: CloseMode) => {
     const paidById = new Map(newlyPaid.map(order => [order.id, order]));
-    const current = orders.map(order => paidById.get(order.id) ?? order);
+    let current = orders.map(order => paidById.get(order.id) ?? order);
 
     if (newlyPaid.length > 0) {
       setOrders(current);
       await Promise.all(newlyPaid.map(reportOrderLog));
     }
 
+    const logAndClear = async (day: string, closing: Order[], dayMode: CloseMode) => {
+      const result = await saveClosing(mode, day, closing, dayMode);
+      if (result.status !== 'conflict') {
+        current = current.filter(order => !closing.includes(order));
+        setOrders(current);
+      }
+      return result;
+    };
+
+    // The sheet only remembers its last closing, so settle an unconfirmed one before another day's.
+    const unconfirmed = readUnconfirmedClosing(mode);
+    if (unconfirmed && unconfirmed.date !== date) {
+      const sent = current.filter(order => unconfirmed.orderKeys.includes(orderKey(order)));
+      await logAndClear(unconfirmed.date, sent, 'check');
+    }
+
     const closing = current.filter(order => orderDateKey(order) === date && !isUnpaid(order));
-    // The same orders always give the same id, so a retry after a lost reply is not added twice.
-    const closeId = closing.map(order => `${order.id}@${order.timestamp.getTime()}`).join();
-    const result = await closeDay(mode, date, closeId, summarizeOrders(closing), closeMode);
+    const result = await logAndClear(date, closing, closeMode);
 
     if (result.status !== 'conflict') {
-      const remaining = current.filter(order => !closing.includes(order));
-      setOrders(remaining);
       // Orders are looked up by number, so only restart once none are left.
-      if (remaining.length === 0) setNextOrderNumber(1);
+      if (current.length === 0) setNextOrderNumber(1);
       setCurrentView('home');
     }
 

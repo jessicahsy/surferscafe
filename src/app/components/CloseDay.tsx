@@ -113,7 +113,7 @@ export function CloseDay({ date, orders, onClose, onDismiss }: Props) {
                   className="rounded-2xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700"
                 >
                   {existing.settled_at && `上次結算時間 ${existing.settled_at}。`}
-                  要將這次的訂單加入原紀錄，還是取代原紀錄？
+                  要將這次的訂單加入原紀錄嗎？
                 </p>
                 <LogSummary
                   logs={[
@@ -182,14 +182,9 @@ export function CloseDay({ date, orders, onClose, onDismiss }: Props) {
               <>
                 <button type="button" onClick={onDismiss} disabled={busy} className={secondary}>取消</button>
                 {existing ? (
-                  <>
-                    <button type="button" onClick={() => submit('overwrite')} disabled={busy} className={secondary}>
-                      取代
-                    </button>
-                    <button type="button" onClick={() => submit('combine')} disabled={busy} className={primary}>
-                      合併
-                    </button>
-                  </>
+                  <button type="button" onClick={() => submit('combine')} disabled={busy} className={primary}>
+                    合併
+                  </button>
                 ) : (
                   <button
                     type="button"

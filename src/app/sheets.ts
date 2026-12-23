@@ -15,10 +15,10 @@ export type DailyLog = {
 
 export type MessageDraft = { id: string; subject: string; message: string };
 
-export type CloseMode = 'check' | 'combine' | 'overwrite';
+export type CloseMode = 'check' | 'combine';
 
 export type CloseResult =
-  | { status: 'created' | 'combined' | 'overwritten' | 'already_logged'; saved: DailyLog }
+  | { status: 'created' | 'combined' | 'already_logged'; saved: DailyLog }
   | { status: 'conflict'; existing: DailyLog };
 
 /** Apps Script answers 200 even when it fails, so the body has to be checked too. */
