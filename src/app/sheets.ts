@@ -1,5 +1,5 @@
 import type { Order } from './App';
-import { SHEETS_WEBAPP_URL } from './components/Inventory';
+import { webAppUrl, type Mode } from './components/Inventory';
 import { cafePayments, formatLocalDateKey, orderDateKey, type DaySummary } from './orderMath';
 
 export type DailyLog = {
@@ -22,8 +22,8 @@ export type CloseResult =
   | { status: 'conflict'; existing: DailyLog };
 
 /** Apps Script answers 200 even when it fails, so the body has to be checked too. */
-async function postToSheets<T>(payload: Record<string, unknown>): Promise<T> {
-  const res = await fetch(SHEETS_WEBAPP_URL, {
+async function postToSheets<T>(mode: Mode, payload: Record<string, unknown>): Promise<T> {
+  const res = await fetch(webAppUrl(mode), {
     method: 'POST',
     cache: 'no-store',
     headers: { 'Content-Type': 'text/plain' },
@@ -48,10 +48,10 @@ const methodCodes: Record<string, string> = {
  * Logs café sales only, so an order's total always equals its payments.
  * A refund is the same order again with negative amounts.
  */
-export async function logOrder(order: Order, { refund = false } = {}) {
+export async function logOrder(mode: Mode, order: Order, { refund = false } = {}) {
   const sign = refund ? -1 : 1;
 
-  await postToSheets({
+  await postToSheets(mode, {
     action: 'logOrder',
     date: orderDateKey(order),
     order: {
@@ -70,13 +70,13 @@ export async function logOrder(order: Order, { refund = false } = {}) {
   });
 }
 
-export async function logExpense(date: string, item: string, amount: number) {
-  await postToSheets({ action: 'logExpense', date, item, amount });
+export async function logExpense(mode: Mode, date: string, item: string, amount: number) {
+  await postToSheets(mode, { action: 'logExpense', date, item, amount });
 }
 
 /** Resending a draft with the same id never emails it twice. */
-export async function sendMessage({ id, subject, message }: MessageDraft) {
-  return postToSheets<{ status: 'sent' | 'limit' }>({
+export async function sendMessage(mode: Mode, { id, subject, message }: MessageDraft) {
+  return postToSheets<{ status: 'sent' | 'limit' }>(mode, {
     action: 'sendMessage',
     messageId: id,
     subject,
@@ -89,14 +89,15 @@ export async function sendMessage({ id, subject, message }: MessageDraft) {
  * and writes nothing, instead of overwriting the day's log.
  */
 export async function closeDay(
+  mode: Mode,
   date: string,
   closeId: string,
   summary: DaySummary,
-  mode: CloseMode
+  closeMode: CloseMode
 ): Promise<CloseResult> {
-  return postToSheets<CloseResult>({
+  return postToSheets<CloseResult>(mode, {
     action: 'closeDay',
-    mode,
+    mode: closeMode,
     date,
     closeId,
     settledAt: new Date().toLocaleTimeString('en-US', {
@@ -120,8 +121,8 @@ function toDateKey(value: string) {
   return Number.isNaN(parsed.getTime()) ? value : formatLocalDateKey(parsed);
 }
 
-export async function fetchLatestLog(): Promise<DailyLog | null> {
-  const res = await fetch(`${SHEETS_WEBAPP_URL}?action=daily_summary`, { cache: 'no-store' });
+export async function fetchLatestLog(mode: Mode): Promise<DailyLog | null> {
+  const res = await fetch(`${webAppUrl(mode)}?action=daily_summary`, { cache: 'no-store' });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
   const rows = await res.json();

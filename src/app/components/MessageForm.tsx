@@ -1,8 +1,10 @@
 import { useState, type Dispatch, type FormEvent, type SetStateAction } from 'react';
 import { Mail } from 'lucide-react';
+import type { Mode } from './Inventory';
 import { sendMessage, type MessageDraft } from '../sheets';
 
 type Props = {
+  mode: Mode;
   draft: MessageDraft;
   onDraftChange: Dispatch<SetStateAction<MessageDraft>>;
 };
@@ -20,7 +22,7 @@ const results = {
 const fieldClass =
   'w-full rounded-3xl border border-stone-200 bg-stone-50 px-4 py-3 text-stone-900 outline-none focus:border-stone-400';
 
-export function MessageForm({ draft, onDraftChange }: Props) {
+export function MessageForm({ mode, draft, onDraftChange }: Props) {
   const [sending, setSending] = useState(false);
   const [result, setResult] = useState<keyof typeof results | null>(null);
 
@@ -39,7 +41,7 @@ export function MessageForm({ draft, onDraftChange }: Props) {
     setResult(null);
 
     try {
-      const { status } = await sendMessage(draft);
+      const { status } = await sendMessage(mode, draft);
       if (status === 'sent') {
         onDraftChange(current =>
           current.id === draft.id ? { id: '', subject: '', message: '' } : current

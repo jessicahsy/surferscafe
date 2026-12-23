@@ -139,7 +139,7 @@ export function Menu({
             </Tabs.Content>
           </section>
 
-          <aside className="rounded-[28px] border border-stone-200 bg-white p-4 shadow-sm md:p-5 lg:sticky lg:top-24 lg:h-[calc(100vh-7rem)] lg:overflow-auto">
+          <aside className="rounded-[28px] border border-stone-200 bg-white p-4 shadow-sm md:p-5 lg:sticky lg:top-[calc(6rem+var(--test-banner-height,0px))] lg:h-[calc(100vh-7rem-var(--test-banner-height,0px))] lg:overflow-auto">
             <div className="mb-4 flex items-center justify-between">
               <h2 className="text-lg font-semibold">目前訂單</h2>
             </div>

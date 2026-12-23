@@ -1,5 +1,14 @@
-export const SHEETS_WEBAPP_URL =
+export type Mode = 'live' | 'test';
+
+const SHEETS_WEBAPP_URL =
   'https://script.google.com/macros/s/AKfycbxM9M0se5ModS5bvdf0C2H8JbWr3ed4tJDUzsTFV-hiAGw_9uOZ560AJkwR1MiI2jkaxg/exec';
+
+// The web app of TEST Cafe, a copy of the live sheet.
+const TEST_SHEETS_WEBAPP_URL =
+  'https://script.google.com/macros/s/AKfycbzKnK-TUJ-TfFvyWPV8XCTJyyDH6jtgKWXOya1Uahb-TW_zRP8yNHHNTBL5DhEh39B1YA/exec';
+
+export const webAppUrl = (mode: Mode) =>
+  mode === 'test' ? TEST_SHEETS_WEBAPP_URL : SHEETS_WEBAPP_URL;
 
 export type InventoryCategory = 'd' | 'f' | 'm';
 
@@ -12,28 +21,8 @@ export type InventoryItem = {
   image_url: string;
 };
 
-export type SheetOrderRow = {
-  order_id: string;
-  timestamp: string;
-  items: [string, number][];
-  total: number;
-  payment_methods: [string, number][];
-  status: '製作中' | '完成';
-};
-
-export type DailySummaryRow = {
-  date: string;
-  orders_count: number;
-  revenue: number;
-  cash_amount: number;
-  line_amount: number;
-  jko_amount: number;
-  card_amount: number;
-  settled_at: string;
-};
-
-async function getJson<T>(action: string): Promise<T> {
-  const res = await fetch(`${SHEETS_WEBAPP_URL}?action=${encodeURIComponent(action)}`, {
+async function getJson<T>(mode: Mode, action: string): Promise<T> {
+  const res = await fetch(`${webAppUrl(mode)}?action=${encodeURIComponent(action)}`, {
     cache: 'no-store',
   });
 
@@ -44,25 +33,8 @@ async function getJson<T>(action: string): Promise<T> {
   return (await res.json()) as T;
 }
 
-async function postJson<T>(payload: Record<string, unknown>): Promise<T> {
-  const res = await fetch(SHEETS_WEBAPP_URL, {
-    method: 'POST',
-    cache: 'no-store',
-    headers: {
-      'Content-Type': 'text/plain;charset=utf-8',
-    },
-    body: JSON.stringify(payload),
-  });
-
-  if (!res.ok) {
-    throw new Error(`Failed request: ${res.status}`);
-  }
-
-  return (await res.json()) as T;
-}
-
-export async function fetchInventory(): Promise<InventoryItem[]> {
-  const data = await getJson<unknown>('inventory');
+export async function fetchInventory(mode: Mode): Promise<InventoryItem[]> {
+  const data = await getJson<unknown>(mode, 'inventory');
   if (!Array.isArray(data)) return [];
 
   return data.map((row: any) => ({
@@ -73,42 +45,4 @@ export async function fetchInventory(): Promise<InventoryItem[]> {
     active: Number(row.active || 0),
     image_url: String(row.image_url || '').trim(),
   }));
-}
-
-export async function fetchOrders(): Promise<SheetOrderRow[]> {
-  const data = await getJson<unknown>('orders');
-  if (!Array.isArray(data)) return [];
-
-  return data.map((row: any) => ({
-    order_id: String(row.order_id || '').trim(),
-    timestamp: String(row.timestamp || '').trim(),
-    items: Array.isArray(row.items) ? row.items : [],
-    total: Number(row.total || 0),
-    payment_methods: Array.isArray(row.payment_methods) ? row.payment_methods : [],
-    status: row.status === '完成' ? '完成' : '製作中',
-  }));
-}
-
-export async function appendOrder(order: SheetOrderRow): Promise<void> {
-  await postJson({
-    action: 'append_order',
-    order,
-  });
-}
-
-export async function updateOrderStatus(
-  orderId: string,
-  status: '製作中' | '完成'
-): Promise<void> {
-  await postJson({
-    action: 'update_order_status',
-    order_id: orderId,
-    status,
-  });
-}
-
-export async function settleTodaySheet(): Promise<void> {
-  await postJson({
-    action: 'settle_today',
-  });
 }
