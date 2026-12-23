@@ -27,7 +27,7 @@ type Props = {
 export const money = (value: number) => `${value < 0 ? '-' : ''}$${Math.abs(value).toLocaleString()}`;
 
 /** A clean gap between gridlines, giving two or three above zero. */
-function axisStep(highest: number) {
+export function axisStep(highest: number) {
   if (highest <= 0) return 100;
   const unit = 10 ** Math.floor(Math.log10(highest / 2));
   return [1, 2, 2.5, 5, 10].map(step => step * unit).find(step => step * 3 >= highest)!;

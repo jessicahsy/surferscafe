@@ -16,10 +16,19 @@ const Swatch = ({ color }: { color: string }) => (
   <span className="h-3.5 w-3.5 shrink-0 rounded-sm" style={{ background: color }} />
 );
 
+type BarProps = {
+  amounts: Amounts;
+  /** The category whose expenses are listed, or null for all of them. */
+  selected: ExpenseCategory | null;
+  onSelect: (category: ExpenseCategory | null) => void;
+};
+
 /** One month's spending as a single bar split by category, with each amount below it. */
-export function CategoryBar({ amounts }: { amounts: Amounts }) {
+export function CategoryBar({ amounts, selected, onSelect }: BarProps) {
   const total = totalOf(amounts);
   const spent = expenseCategories.filter(category => amounts.has(category));
+  const toggle = (category: ExpenseCategory) => onSelect(category === selected ? null : category);
+  const isFaded = (category: ExpenseCategory) => selected !== null && selected !== category;
 
   return (
     <>
@@ -27,20 +36,30 @@ export function CategoryBar({ amounts }: { amounts: Amounts }) {
         {spent.map(category => (
           <span
             key={category.name}
-            className="min-w-0.5"
+            onClick={() => toggle(category)}
+            className={`min-w-0.5 cursor-pointer transition-opacity ${isFaded(category) ? 'opacity-30' : ''}`}
             style={{ flex: `${amounts.get(category)} 1 0`, background: category.color }}
           />
         ))}
       </div>
-      <ul className="mt-4">
+      <ul className="mt-4 space-y-1">
         {spent.map(category => (
-          <li key={category.name} className="flex items-center gap-3 px-2 py-2 text-stone-900">
-            <Swatch color={category.color} />
-            <span className="flex-1">{category.name}</span>
-            <span className="font-semibold tabular-nums">{money(amounts.get(category)!)}</span>
-            <span className="w-11 text-right text-sm tabular-nums text-stone-500">
-              {percent(amounts.get(category)!, total)}
-            </span>
+          <li key={category.name}>
+            <button
+              type="button"
+              aria-pressed={category === selected}
+              onClick={() => toggle(category)}
+              className={`flex w-full items-center gap-3 rounded-xl px-2 py-2.5 text-left transition hover:bg-stone-100 ${
+                category === selected ? 'bg-stone-100' : ''
+              } ${isFaded(category) ? 'text-stone-500' : 'text-stone-900'}`}
+            >
+              <Swatch color={category.color} />
+              <span className="flex-1">{category.name}</span>
+              <span className="font-semibold tabular-nums">{money(amounts.get(category)!)}</span>
+              <span className="w-11 text-right text-sm tabular-nums text-stone-500">
+                {percent(amounts.get(category)!, total)}
+              </span>
+            </button>
           </li>
         ))}
       </ul>

@@ -4,11 +4,13 @@ import { ArrowLeft, ChartColumn, Check, ChevronDown, ChevronLeft, ChevronRight, 
 import { toast } from 'sonner';
 import type { Mode } from './Inventory';
 import { CodeDialog } from './CodeDialog';
+import { MonthTrend } from './MonthTrend';
 import { BarChart } from './BarChart';
 import { CategoryBar, CategoryToggles } from './CategoryAmounts';
 import { ArrowButton, MonthCard, buttonClass, cardClass, dayTitle, monthTitle, monthsOf, pad } from './MonthCard';
 import { categoryOf, expenseCategories, type ExpenseCategory } from '../expenseCategories';
 import { enterClass } from '../transitions';
+import { formatLocalDateKey } from '../orderMath';
 import { scrollTargetClass, useScrollTo } from '../useScrollTo';
 import { changeExpense, type Expense, type SalesHistory } from '../sheets';
 
@@ -35,6 +37,29 @@ function sumByCategory(expenses: Expense[]) {
   return sums;
 }
 
+const monthName = (month: string) => `${Number(month.slice(5))}月`;
+
+function monthBefore(month: string) {
+  const [year, monthNumber] = month.split('-').map(Number);
+  return formatLocalDateKey(new Date(year, monthNumber - 2, 1)).slice(0, 7);
+}
+
+/** The total spent by each day of a month. This month stops at today, or at an expense dated later. */
+function runningTotals(month: string, expenses: Expense[]) {
+  const [year, monthNumber] = month.split('-').map(Number);
+  const today = formatLocalDateKey(new Date());
+  const lastDay = today.startsWith(month)
+    ? Math.max(Number(today.slice(8)), ...expenses.map(({ date }) => Number(date.slice(8))))
+    : new Date(year, monthNumber, 0).getDate();
+
+  let total = 0;
+  return Array.from({ length: lastDay }, (_, index) => {
+    const date = `${month}-${pad(index + 1)}`;
+    total += expenses.filter(expense => expense.date === date).reduce((sum, { amount }) => sum + amount, 0);
+    return total;
+  });
+}
+
 /** One month's total, categories and expenses, or a year with a bar for each month. Expenses can only be changed after pressing 編輯 and entering the code. */
 export function Expenses({ mode, expenses, monthlySums, onChanged, onBack }: Props) {
   const [selected, setSelected] = useState<string | null>(null);
@@ -47,6 +72,7 @@ export function Expenses({ mode, expenses, monthlySums, onChanged, onBack }: Pro
   const [hidden, setHidden] = useState<ExpenseCategory[]>([]);
   /** Shows the year with a bar for each month, instead of one month. */
   const [ofYear, setOfYear] = useState(false);
+  const [selectedCategory, setSelectedCategory] = useState<ExpenseCategory | null>(null);
   /** The month listed in full. */
   const [expanded, setExpanded] = useState<string | null>(null);
   const [listRef, scrollToList] = useScrollTo<HTMLElement>();
@@ -74,7 +100,17 @@ export function Expenses({ mode, expenses, monthlySums, onChanged, onBack }: Pro
     .filter(expense => month && expense.date.startsWith(month))
     .sort((a, b) => b.date.localeCompare(a.date));
 
-  const listed = expanded === month ? shown : shown.slice(0, LISTED_AT_FIRST);
+  const monthByCategory = sumByCategory(shown);
+  /** Kept from month to month, unless a month has none of it. */
+  const category = selectedCategory && monthByCategory.has(selectedCategory) ? selectedCategory : null;
+  const inCategory = (list: Expense[]) =>
+    category ? list.filter(({ item }) => categoryOf(item) === category) : list;
+
+  const logs = inCategory(shown);
+  const listed = expanded === month ? logs : logs.slice(0, LISTED_AT_FIRST);
+
+  const lastMonth = month && monthBefore(month);
+  const lastMonthExpenses = expenses.filter(expense => lastMonth && expense.date.startsWith(lastMonth));
 
   const inYear = expenses.filter(expense => year && expense.date.startsWith(year));
   const inYearByCategory = sumByCategory(inYear);
@@ -219,7 +255,26 @@ export function Expenses({ mode, expenses, monthlySums, onChanged, onBack }: Pro
           >
             {shown.length > 0 && (
               <div className="mt-6">
-                <CategoryBar amounts={sumByCategory(shown)} />
+                <CategoryBar
+                  amounts={monthByCategory}
+                  selected={category}
+                  onSelect={setSelectedCategory}
+                />
+                <div className="mt-6 border-t border-stone-100 pt-6">
+                  <MonthTrend
+                    key={month}
+                    title={`${category?.name ?? '全部'}累計支出`}
+                    current={{ name: monthName(month), totals: runningTotals(month, logs) }}
+                    previous={
+                      lastMonth && lastMonthExpenses.length > 0
+                        ? {
+                            name: monthName(lastMonth),
+                            totals: runningTotals(lastMonth, inCategory(lastMonthExpenses)),
+                          }
+                        : undefined
+                    }
+                  />
+                </div>
               </div>
             )}
           </MonthCard>
@@ -229,9 +284,10 @@ export function Expenses({ mode, expenses, monthlySums, onChanged, onBack }: Pro
       {month && !ofYear && (
         <section ref={listRef} className={`${cardClass} ${scrollTargetClass}`}>
           <h3 className="text-lg font-semibold text-stone-900">
-            {monthTitle(month)}明細
-            {shown.length > 0 && (
-              <span className="ml-2 text-sm font-medium text-stone-500">{shown.length} 筆</span>
+            {monthTitle(month)}
+            {category?.name ?? ''}明細
+            {logs.length > 0 && (
+              <span className="ml-2 text-sm font-medium text-stone-500">{logs.length} 筆</span>
             )}
           </h3>
           {shown.length === 0 && <p className="mt-6 text-center text-stone-500">沒有支出明細</p>}
@@ -267,13 +323,13 @@ export function Expenses({ mode, expenses, monthlySums, onChanged, onBack }: Pro
               );
             })}
           </ul>
-          {shown.length > LISTED_AT_FIRST && (
+          {logs.length > LISTED_AT_FIRST && (
             <button
               type="button"
               onClick={() => setExpanded(expanded === month ? null : month)}
               className={`mt-4 w-full ${buttonClass}`}
             >
-              {expanded === month ? '顯示較少' : `顯示更多（還有 ${shown.length - LISTED_AT_FIRST} 筆）`}
+              {expanded === month ? '顯示較少' : `顯示更多（還有 ${logs.length - LISTED_AT_FIRST} 筆）`}
               <ChevronDown className={`h-4 w-4 ${expanded === month ? 'rotate-180' : ''}`} />
             </button>
           )}
