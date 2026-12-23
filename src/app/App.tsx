@@ -1,16 +1,18 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Toaster, toast } from 'sonner';
 import { Menu } from './components/Menu';
 import { Checkout } from './components/Checkout';
 import { ActiveOrders } from './components/ActiveOrders';
 import { DailySummary } from './components/DailySummary';
+import { Home } from './components/Home';
 import { CloseDay } from './components/CloseDay';
 import { ExpenseEntry } from './components/ExpenseEntry';
-import { LayoutGrid, ClipboardList, BarChart3, DollarSign } from 'lucide-react';
+import { House, LayoutGrid, ClipboardList, BarChart3, DollarSign } from 'lucide-react';
 
 import { fetchInventory } from './components/Inventory';
 import { getMenuImageUrl } from './images';
 import {
+  findUnclosedDays,
   formatLocalDateKey,
   isUnpaid,
   orderDateKey,
@@ -66,7 +68,7 @@ export type Order = {
 };
 
 
-type View = 'menu' | 'checkout' | 'orders' | 'summary' | 'expense';
+type View = 'home' | 'menu' | 'checkout' | 'orders' | 'summary' | 'expense';
 
 type StoredOrder = Omit<Order, 'timestamp'> & {
   timestamp: string;
@@ -109,14 +111,29 @@ function readStoredNextOrderNumber(): number {
 }
 
 export default function App() {
-  const [currentView, setCurrentView] = useState<View>('menu');
+  const [currentView, setCurrentView] = useState<View>('home');
   const [cart, setCart] = useState<CartItem[]>([]);
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
   const [orders, setOrders] = useState<Order[]>(() => readStoredOrders());
   const [nextOrderNumber, setNextOrderNumber] = useState<number>(() =>
     readStoredNextOrderNumber()
   );
+  const [today, setToday] = useState(() => formatLocalDateKey(new Date()));
   const [closingDate, setClosingDate] = useState<string | null>(null);
+
+  // The app often stays open overnight, so check for a new day while it runs.
+  useEffect(() => {
+    const checkDate = () => setToday(formatLocalDateKey(new Date()));
+    const timer = window.setInterval(checkDate, 60_000);
+    window.addEventListener('focus', checkDate);
+    document.addEventListener('visibilitychange', checkDate);
+
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', checkDate);
+      document.removeEventListener('visibilitychange', checkDate);
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -306,6 +323,7 @@ export default function App() {
       setOrders(remaining);
       // Orders are looked up by number, so only restart once none are left.
       if (remaining.length === 0) setNextOrderNumber(1);
+      setCurrentView('home');
     }
 
     return result;
@@ -321,6 +339,16 @@ export default function App() {
     [cart]
   );
 
+  const unclosedDays = useMemo(() => findUnclosedDays(orders, today), [orders, today]);
+
+  // Bring up an unclosed day when a new day starts, unless an order is being taken.
+  const seenDay = useRef(today);
+  useEffect(() => {
+    if (seenDay.current === today || cart.length > 0) return;
+    seenDay.current = today;
+    setCurrentView('home');
+  }, [today, cart.length]);
+
   const pendingOrderCount = useMemo(
     () => orders.filter(order => order.status !== '完成').length,
     [orders]
@@ -331,6 +359,24 @@ export default function App() {
       {currentView !== 'checkout' && (
         <header className="sticky top-0 z-50 border-b border-stone-200 bg-[#f6f1e8]/95 backdrop-blur">
           <div className="mx-auto flex max-w-[1600px] items-center gap-3 px-4 py-3 md:px-6">
+            <button
+              onClick={() => setCurrentView('home')}
+              className={`relative flex items-center gap-2 rounded-2xl px-4 py-3 text-sm font-semibold transition ${
+                currentView === 'home'
+                  ? 'bg-stone-900 text-white shadow'
+                  : 'bg-white text-stone-700 hover:bg-stone-100'
+              }`}
+            >
+              <House className="h-4 w-4" />
+              首頁
+
+              {unclosedDays.length > 0 && (
+                <span className="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-600 px-1.5 text-xs font-bold text-white">
+                  !
+                </span>
+              )}
+            </button>
+
             <button
               onClick={() => setCurrentView('menu')}
               className={`relative flex items-center gap-2 rounded-2xl px-4 py-3 text-sm font-semibold transition ${
@@ -393,6 +439,7 @@ export default function App() {
 
             <div className="ml-auto">
               {cartCount > 0 &&
+                currentView !== 'home' &&
                 currentView !== 'orders' &&
                 currentView !== 'summary' && (
                   <button
@@ -408,6 +455,16 @@ export default function App() {
       )}
 
       <main className="mx-auto max-w-[1600px]">
+        {currentView === 'home' && (
+          <Home
+            today={today}
+            orders={orders}
+            unclosedDays={unclosedDays}
+            onCloseDay={setClosingDate}
+            onStart={() => setCurrentView('menu')}
+          />
+        )}
+
         {currentView === 'menu' && (
           <Menu
             menuItems={menuItems}
@@ -453,7 +510,7 @@ export default function App() {
         {currentView === 'summary' && (
           <DailySummary
             orders={orders}
-            onSettleToday={() => setClosingDate(formatLocalDateKey(new Date()))}
+            onSettleToday={() => setClosingDate(today)}
           />
         )}
 

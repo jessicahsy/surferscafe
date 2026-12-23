@@ -85,3 +85,8 @@ export function summarizeOrders(orders: Order[]): DaySummary {
 
   return summary;
 }
+
+/** Days before today that still have orders on this device, oldest first. */
+export function findUnclosedDays(orders: Order[], today: string): string[] {
+  return [...new Set(orders.map(orderDateKey))].filter(date => date < today).sort();
+}
