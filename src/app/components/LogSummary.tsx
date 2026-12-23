@@ -9,12 +9,11 @@ type Props = {
   alwaysOpen?: boolean;
 };
 
-export const money = (value: number) => `$${value.toLocaleString()}`;
+const money = (value: number) => `$${value.toLocaleString()}`;
 
-export function toDetails(log: DailyLog): [string, string][] {
+function toDetails(log: DailyLog): [string, string][] {
   return [
-    // A few early logs have revenue but no order count.
-    ['訂單數', log.orders_count === 0 && log.revenue > 0 ? '—' : String(log.orders_count)],
+    ['訂單數', String(log.orders_count)],
     ['現金', money(log.cash_amount)],
     ['LINE Pay', money(log.line_amount)],
     ['街口支付', money(log.jko_amount)],

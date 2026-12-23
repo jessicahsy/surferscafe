@@ -11,6 +11,8 @@ const SHEET_NAMES = {
   orders: 'orders',
   dailySummary: 'daily_summary',
   expense: 'expense',
+  expenseChanges: 'expense_changes',
+  monthly: 'monthly_raw',
 };
 
 const SUMMARY_FIELDS = [
@@ -34,6 +36,7 @@ function doGet(e) {
   if (action === 'orders') return jsonResponse(getOrders());
   if (action === 'daily_summary') return jsonResponse(getDailySummary());
   if (action === 'expense') return jsonResponse(getExpenses());
+  if (action === 'monthly') return jsonResponse(getMonthly());
 
   return jsonResponse({ error: 'Unknown action' });
 }
@@ -49,6 +52,7 @@ function doPost(e) {
     if (action === 'logOrder') return jsonResponse({ ok: true, result: logOrder(body) });
     if (action === 'closeDay') return jsonResponse({ ok: true, result: closeDay(body) });
     if (action === 'logExpense') return jsonResponse({ ok: true, result: logExpense(body) });
+    if (action === 'changeExpense') return jsonResponse({ ok: true, result: changeExpense(body) });
     if (action === 'sendMessage') return jsonResponse({ ok: true, result: sendMessage(body) });
 
     // Devices still showing the old page. It clears its orders whatever the answer, so
@@ -92,11 +96,35 @@ function getDailySummary() {
 }
 
 function getExpenses() {
-  return readRows_(SHEET_NAMES.expense).map(row => ({
+  const values = getSheet_(SHEET_NAMES.expense).getDataRange().getValues();
+  const headers = normalizeHeaders_(values[0]);
+
+  return values.slice(1)
+    .map((row, index) => Object.assign(toExpense_(rowToObject_(headers, row)), { row: index + 2 }))
+    .filter(expense => expense.date || expense.amount || expense.item);
+}
+
+function toExpense_(row) {
+  return {
     date: toDateKey_(row.date),
     amount: Number(row.amount || 0),
     item: String(row.item || '').trim(),
-  }));
+  };
+}
+
+/** Income and expenses for each month. The tab goes back further than the daily logs. */
+function getMonthly() {
+  if (!SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_NAMES.monthly)) return [];
+
+  return readRows_(SHEET_NAMES.monthly)
+    .map(row => ({
+      month: row.date instanceof Date
+        ? formatDate_(row.date, 'yyyy-MM')
+        : String(row.date || '').trim().replace('/', '-'),
+      income: Number(row.income || 0),
+      expense: Number(row.expense || 0),
+    }))
+    .filter(row => /^\d{4}-\d{2}$/.test(row.month));
 }
 
 /** A refund arrives as the same order with a negative total and negative payments. */
@@ -136,6 +164,88 @@ function logExpense(body) {
   sheet.appendRow([date, amount, item]);
 
   return { date, amount, item };
+}
+
+/**
+ * Corrects one expense, or deletes it when updated is null. Nothing is written if the row
+ * no longer matches what the person was looking at. The old values are first copied to the
+ * expense_changes tab, because anyone can reach the web app URL.
+ */
+function changeExpense(body) {
+  const row = Number(body.row);
+  const original = body.original || {};
+  const updated = body.updated && {
+    date: String(body.updated.date || ''),
+    amount: Number(body.updated.amount || 0),
+    item: String(body.updated.item || '').trim(),
+  };
+
+  if (!Number.isInteger(row) || row < 2) throw new Error('Invalid expense row');
+  if (!body.changeId) throw new Error('Missing change id');
+  if (updated === undefined) throw new Error('Missing updated expense');
+  if (updated && !isDateKey_(updated.date)) throw new Error('Invalid expense date');
+  if (updated && !updated.item) throw new Error('Missing expense item');
+  if (updated && !(updated.amount > 0)) throw new Error('Invalid expense amount');
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+
+  try {
+    // The same change sent again, because the first reply never reached the device.
+    const properties = PropertiesService.getScriptProperties();
+    if (properties.getProperty('lastExpenseChange') === String(body.changeId)) return { status: 'saved' };
+
+    const sheet = getSheet_(SHEET_NAMES.expense);
+    const values = sheet.getDataRange().getValues();
+    const headers = normalizeHeaders_(values[0]);
+    if (row > values.length) return { status: 'changed' };
+
+    const current = toExpense_(rowToObject_(headers, values[row - 1]));
+    if (
+      current.date !== original.date ||
+      current.amount !== original.amount ||
+      current.item !== original.item
+    ) {
+      return { status: 'changed' };
+    }
+
+    getExpenseChangesSheet_().appendRow(
+      [formatDate_(new Date(), 'yyyy-MM-dd HH:mm:ss'), updated ? 'edit' : 'delete']
+        .concat(current.date, current.amount, current.item)
+        .concat(updated ? [updated.date, updated.amount, updated.item] : ['', '', ''])
+    );
+
+    if (updated) {
+      ['date', 'amount', 'item'].forEach(field => {
+        if (updated[field] !== current[field]) {
+          sheet.getRange(row, headers.indexOf(field) + 1).setValue(updated[field]);
+        }
+      });
+    } else {
+      sheet.deleteRow(row);
+    }
+
+    SpreadsheetApp.flush();
+    properties.setProperty('lastExpenseChange', String(body.changeId));
+    return { status: 'saved' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Created the first time an expense is changed. */
+function getExpenseChangesSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const existing = ss.getSheetByName(SHEET_NAMES.expenseChanges);
+  if (existing) return existing;
+
+  const sheet = ss.insertSheet(SHEET_NAMES.expenseChanges, ss.getSheets().length);
+  sheet.appendRow([
+    'changed_at', 'change',
+    'old_date', 'old_amount', 'old_item',
+    'new_date', 'new_amount', 'new_item',
+  ]);
+  return sheet;
 }
 
 /** Emails a helper's message. The recipient never comes from the request. */
