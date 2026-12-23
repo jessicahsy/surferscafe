@@ -1,5 +1,5 @@
 export const SHEETS_WEBAPP_URL =
-  'https://script.google.com/macros/s/AKfycbxM9M0se5ModS5bvdf0C2H8JbWr3ed4tJDUzsTFV-hiAGw_9uOZ560AJkwR1MiI2jkaxg/exec';
+  'PASTE_YOUR_TEST_SCRIPT_URL_HERE';
 
 export type InventoryCategory = 'd' | 'f' | 'm';
 
