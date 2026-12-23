@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import type { Mode } from './Inventory';
 import { CodeDialog } from './CodeDialog';
 import { BarChart } from './BarChart';
-import { CategoryPie } from './CategoryPie';
+import { CategoryBar, CategoryToggles } from './CategoryAmounts';
 import { ArrowButton, MonthCard, buttonClass, cardClass, dayTitle, monthTitle, monthsOf, pad } from './MonthCard';
 import { categoryOf, expenseCategories, type ExpenseCategory } from '../expenseCategories';
 import { enterClass } from '../transitions';
@@ -24,6 +24,9 @@ type Props = {
 
 const LISTED_AT_FIRST = 10;
 
+/** Lighter than 其他, which is also gray. */
+const UNSORTED_COLOR = '#d6d3d1';
+
 function sumByCategory(expenses: Expense[]) {
   const sums = new Map<ExpenseCategory, number>();
   expenses.forEach(({ item, amount }) => {
@@ -41,6 +44,7 @@ export function Expenses({ mode, expenses, monthlySums, onChanged, onBack }: Pro
   const editing = code !== null;
   const [askingCode, setAskingCode] = useState(false);
   const [opened, setOpened] = useState<Expense | null>(null);
+  /** Categories taken out of the year view. A month always counts everything. */
   const [hidden, setHidden] = useState<ExpenseCategory[]>([]);
   /** Shows the year with a bar for each month, instead of one month. */
   const [ofYear, setOfYear] = useState(false);
@@ -74,34 +78,34 @@ export function Expenses({ mode, expenses, monthlySums, onChanged, onBack }: Pro
   const listed = expanded === month ? shown : shown.slice(0, LISTED_AT_FIRST);
 
   const inYear = expenses.filter(expense => year && expense.date.startsWith(year));
-  const hiddenIn = (key: string) =>
-    inYear
-      .filter(({ date, item }) => date.startsWith(key) && hidden.includes(categoryOf(item)))
-      .reduce((sum, { amount }) => sum + amount, 0);
-  const yearTotal = months
-    .filter(key => year && key.startsWith(year))
-    .reduce((sum, key) => sum + (totals.get(key) ?? 0), 0);
-  /** Months of this year that have a total but no expenses to sort. */
-  const hasUnsorted = months.some(
-    key => year && key.startsWith(year) && !inYear.some(({ date }) => date.startsWith(key))
-  );
+  const inYearByCategory = sumByCategory(inYear);
+  const hiddenHere = hidden.filter(category => inYearByCategory.has(category));
+
+  const yearBars = Array.from({ length: 12 }, (_, index) => {
+    const key = `${year}-${pad(index + 1)}`;
+    const total = totals.get(key);
+    const sums = sumByCategory(inYear.filter(({ date }) => date.startsWith(key)));
+    const sorted = sums.size > 0;
+    const parts = sorted
+      ? expenseCategories
+          .filter(category => sums.has(category) && !hidden.includes(category))
+          .map(category => ({ color: category.color, value: sums.get(category)! }))
+      : [{ color: UNSORTED_COLOR, value: total ?? 0 }];
+    return {
+      key,
+      title: `${index + 1}月`,
+      axisLabel: String(index + 1),
+      value: total === undefined ? null : parts.reduce((sum, { value }) => sum + value, 0),
+      parts,
+      /** Has a total, but no expenses to sort into categories. */
+      unsorted: total !== undefined && !sorted,
+    };
+  });
+  const sumOf = (bars: typeof yearBars) => bars.reduce((sum, { value }) => sum + (value ?? 0), 0);
+  const unsortedBars = yearBars.filter(({ unsorted }) => unsorted);
 
   // Older months only have a total, and an older script does not say which row each expense is in.
   const canEdit = shown.some(expense => expense.row);
-
-  const pie = (pieExpenses: Expense[], note: string) => (
-    <div className="mt-6 border-t border-stone-100 pt-6">
-      <CategoryPie
-        amounts={sumByCategory(pieExpenses)}
-        hidden={hidden}
-        onToggle={category =>
-          // Kept in the order of the list, for the line above the bars.
-          setHidden(expenseCategories.filter(option => hidden.includes(option) !== (option === category)))
-        }
-      />
-      <p className="mt-4 text-center text-sm text-stone-500">{note}</p>
-    </div>
-  );
 
   return (
     <div className="mx-auto max-w-3xl space-y-5 px-4 py-8 md:px-6">
@@ -144,8 +148,13 @@ export function Expenses({ mode, expenses, monthlySums, onChanged, onBack }: Pro
             <div className="text-center">
               <h3 className="text-sm font-medium text-stone-500">{year}年支出</h3>
               <p className="mt-1 text-4xl font-semibold tracking-tight text-stone-900">
-                ${yearTotal.toLocaleString()}
+                ${sumOf(yearBars).toLocaleString()}
               </p>
+              {hiddenHere.length > 0 && (
+                <p className="mt-1 text-sm text-stone-500">
+                  不含{hiddenHere.map(({ name }) => name).join('、')}
+                </p>
+              )}
             </div>
             <ArrowButton
               label="下一年"
@@ -155,32 +164,49 @@ export function Expenses({ mode, expenses, monthlySums, onChanged, onBack }: Pro
               <ChevronRight className="h-5 w-5" />
             </ArrowButton>
           </div>
-          <p className="mt-4 text-center text-sm text-stone-500">
-            點一個月份看明細
-            {hidden.length > 0 && `，長條圖不含${hidden.map(({ name }) => name).join('、')}`}
-          </p>
           <BarChart
-            bars={Array.from({ length: 12 }, (_, index) => {
-              const key = `${year}-${pad(index + 1)}`;
-              const total = totals.get(key);
-              return {
-                key,
-                title: `${index + 1}月`,
-                axisLabel: String(index + 1),
-                value: total === undefined ? null : total - hiddenIn(key),
-              };
-            })}
+            bars={yearBars}
             onSelect={key => {
               if (!totals.has(key)) return;
               setSelected(key);
               setOfYear(false);
             }}
           />
-          {inYear.length > 0 &&
-            pie(
-              inYear,
-              `點一個分類，圖表就不計入${hasUnsorted ? '。沒有支出明細的月份不在圓餅圖內' : ''}`
+          <p className="mt-4 text-center text-sm text-stone-500">點一個月份看明細</p>
+          <div className="mt-6 border-t border-stone-100 pt-4">
+            {inYear.length > 0 && (
+              <>
+                <p className="px-2 pb-2 text-sm text-stone-500">點一個分類，就不計入長條圖和總額</p>
+                <CategoryToggles
+                  amounts={inYearByCategory}
+                  hidden={hidden}
+                  onToggle={category =>
+                    // Kept in the order of the list, for the line under the total.
+                    setHidden(
+                      expenseCategories.filter(option => hidden.includes(option) !== (option === category))
+                    )
+                  }
+                />
+              </>
             )}
+            {unsortedBars.length > 0 && (
+              <div className="flex items-center gap-3 px-2 py-2.5 text-stone-900">
+                <span className="h-3.5 w-3.5 shrink-0 rounded-sm" style={{ background: UNSORTED_COLOR }} />
+                <span className="flex-1">
+                  未分類
+                  <span className="block text-sm text-stone-500">
+                    {unsortedBars.length === 1
+                      ? unsortedBars[0].title
+                      : `${unsortedBars[0].axisLabel}–${unsortedBars[unsortedBars.length - 1].title}`}
+                    只有總額，一律計入
+                  </span>
+                </span>
+                <span className="font-semibold tabular-nums">${sumOf(unsortedBars).toLocaleString()}</span>
+                {/* As wide as the percentage and the eye of the categories. */}
+                <span className="w-[4.5rem]" />
+              </div>
+            )}
+          </div>
         </section>
       )}
 
@@ -203,7 +229,11 @@ export function Expenses({ mode, expenses, monthlySums, onChanged, onBack }: Pro
               </button>
             }
           >
-            {shown.length > 0 && pie(shown, '點一個分類，圓餅圖就不計入')}
+            {shown.length > 0 && (
+              <div className="mt-6">
+                <CategoryBar amounts={sumByCategory(shown)} />
+              </div>
+            )}
           </MonthCard>
         </div>
       )}

@@ -9,7 +9,7 @@ export const expenseCategories: ExpenseCategory[] = [
   { name: '食物原料', color: '#f47230' },
   { name: '包材耗材', color: '#00b894' },
   { name: '設備', color: '#f2a600' },
-  { name: '其他', color: '#a8a29e' },
+  { name: '其他', color: '#78716c' },
 ];
 
 /**

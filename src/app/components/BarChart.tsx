@@ -9,6 +9,8 @@ export type Bar = {
   value: number | null;
   /** The year before, drawn in gray beside it. Left out where there is nothing to compare. */
   previous?: number | null;
+  /** Splits the bar into colours, from the bottom up. They add up to its value. */
+  parts?: { color: string; value: number }[];
 };
 
 type Props = {
@@ -56,6 +58,17 @@ export function BarChart({ bars, selected = null, onSelect, format = money, axis
       className={`absolute max-w-6 ${value < 0 ? 'rounded-b-sm' : 'rounded-t-sm'} ${className}`}
       style={{ bottom: `${position(Math.min(0, value))}%`, height: `${size(value)}%` }}
     />
+  );
+
+  const stack = (value: number, parts: NonNullable<Bar['parts']>) => (
+    <span
+      className="absolute inset-x-px mx-auto flex max-w-6 flex-col-reverse gap-px overflow-hidden rounded-t-sm"
+      style={{ bottom: `${position(0)}%`, height: `${size(value)}%` }}
+    >
+      {parts.map(part => (
+        <span key={part.color} style={{ flex: `${part.value} 1 0`, background: part.color }} />
+      ))}
+    </span>
   );
 
   const center = (index: number) => ((index + 0.5) / bars.length) * 100;
@@ -111,10 +124,12 @@ export function BarChart({ bars, selected = null, onSelect, format = money, axis
                 }`}
               >
                 {compares && column(bar.previous ?? 0, 'left-[12%] right-1/2 mr-px ml-auto bg-stone-400')}
-                {column(
-                  bar.value ?? 0,
-                  compares ? 'left-1/2 right-[12%] ml-px bg-sky-700' : 'inset-x-px mx-auto bg-sky-700'
-                )}
+                {bar.parts
+                  ? stack(bar.value ?? 0, bar.parts)
+                  : column(
+                      bar.value ?? 0,
+                      compares ? 'left-1/2 right-[12%] ml-px bg-sky-700' : 'inset-x-px mx-auto bg-sky-700'
+                    )}
               </button>
             ))}
           </div>
