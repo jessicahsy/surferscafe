@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import * as Tabs from '@radix-ui/react-tabs';
+import { isMerchOnly } from '../orderMath';
 import { Coffee, Sandwich, ShoppingBag, Minus, Plus, ImageIcon, CreditCard } from 'lucide-react';
 import type { CartItem, MenuItem, MenuCategory } from '../App';
 import { OtherItemDialog } from './OtherItemDialog';
@@ -203,10 +204,16 @@ export function Menu({
               </div>
             </div>
 
+            {isMerchOnly(cart) && (
+              <p role="alert" className="mt-4 rounded-2xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900">
+                不能只點商品，請至少加入一項飲品或食品
+              </p>
+            )}
+
             <button
               type="button"
               onClick={onCheckout}
-              disabled={cart.length === 0}
+              disabled={cart.length === 0 || isMerchOnly(cart)}
               className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-stone-900 px-4 py-4 text-base font-semibold text-white shadow-lg transition hover:bg-stone-800 disabled:cursor-not-allowed disabled:bg-stone-300"
             >
               <CreditCard className="h-5 w-5" />
