@@ -5,7 +5,7 @@ import { LogSummary, money, toDetails } from './LogSummary';
 import { TestModeDialog } from './TestMode';
 import { RevenueChart } from './RevenueChart';
 import { toRanges, type Granularity } from '../periods';
-import { fetchOwnerLogs, type DailyLog } from '../sheets';
+import { fetchDailyLogs, type DailyLog } from '../sheets';
 
 const granularities: [Granularity, string][] = [
   ['day', '日'],
@@ -20,11 +20,12 @@ const finer: Partial<Record<Granularity, { granularity: Granularity; label: stri
   year: { granularity: 'month', label: '查看每月紀錄' },
 };
 
+/** Keeps helpers from opening the page by accident. It is not security: this code is public. */
+const OWNER_CODE = '261';
+
 const codeErrors = {
   wrong: '安全碼不對',
-  locked: '輸入錯誤太多次，請一小時後再試',
-  not_set: 'Google Sheet 尚未設定安全碼',
-  failed: '無法連線到 Google Sheet，請再試一次',
+  failed: '無法讀取 Google Sheet 的結算紀錄，請再試一次',
 };
 
 type Props = {
@@ -51,23 +52,23 @@ function CodeForm({ mode, onUnlock }: { mode: Mode; onUnlock: (logs: DailyLog[])
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (checking || !code.trim()) return;
+
+    // Chinese keyboards can type full-width digits.
+    if (code.normalize('NFKC').trim() !== OWNER_CODE) {
+      setCode('');
+      setError('wrong');
+      return;
+    }
+
     setChecking(true);
     setError(null);
-
     try {
-      // Chinese keyboards can type full-width digits.
-      const result = await fetchOwnerLogs(mode, code.normalize('NFKC').trim());
-      if (result.status === 'ok') {
-        onUnlock(result.logs);
-        return;
-      }
-      setCode('');
-      setError(result.status);
+      onUnlock(await fetchDailyLogs(mode));
     } catch (reason) {
-      console.error('Failed to open the owner page:', reason);
+      console.error('Failed to load the daily logs:', reason);
       setError('failed');
+      setChecking(false);
     }
-    setChecking(false);
   };
 
   return (
@@ -83,9 +84,7 @@ function CodeForm({ mode, onUnlock }: { mode: Mode; onUnlock: (logs: DailyLog[])
           type="text"
           autoFocus
           autoComplete="off"
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
+          inputMode="numeric"
           value={code}
           onChange={event => setCode(event.target.value)}
           className="mt-2 w-full rounded-2xl border border-stone-200 bg-stone-50 px-4 py-3 text-2xl tracking-widest text-stone-900 outline-none [-webkit-text-security:disc] focus:border-stone-400"
@@ -100,7 +99,7 @@ function CodeForm({ mode, onUnlock }: { mode: Mode; onUnlock: (logs: DailyLog[])
           disabled={checking || !code.trim()}
           className="mt-5 w-full rounded-2xl bg-stone-900 px-4 py-3 font-semibold text-white transition hover:bg-stone-800 disabled:cursor-not-allowed disabled:bg-stone-300"
         >
-          {checking ? '確認中…' : '進入'}
+          {checking ? '讀取中…' : '進入'}
         </button>
       </div>
     </form>

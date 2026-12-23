@@ -153,7 +153,11 @@ export function groupLogs(logs: DailyLog[], keyOf: (log: DailyLog) => string) {
  * One log per day, newest first. Some past days have more than one row, which count
  * as a single log, as they do in the Apps Script.
  */
-function toDailyLogs(rows: unknown): DailyLog[] {
+export async function fetchDailyLogs(mode: Mode): Promise<DailyLog[]> {
+  const res = await fetch(`${webAppUrl(mode)}?action=daily_summary`, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+  const rows = await res.json();
   if (!Array.isArray(rows)) throw new Error('Unexpected response');
 
   const logs = (rows as DailyLog[])
@@ -164,18 +168,5 @@ function toDailyLogs(rows: unknown): DailyLog[] {
 }
 
 export async function fetchLatestLog(mode: Mode): Promise<DailyLog | null> {
-  const res = await fetch(`${webAppUrl(mode)}?action=daily_summary`, { cache: 'no-store' });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-
-  return toDailyLogs(await res.json())[0] ?? null;
-}
-
-export type OwnerResult =
-  | { status: 'ok'; logs: DailyLog[] }
-  | { status: 'wrong' | 'locked' | 'not_set' };
-
-/** The Apps Script checks the code, so the history never leaves the sheet without it. */
-export async function fetchOwnerLogs(mode: Mode, code: string): Promise<OwnerResult> {
-  const result = await postToSheets<OwnerResult>(mode, { action: 'ownerLogs', code });
-  return result.status === 'ok' ? { ...result, logs: toDailyLogs(result.logs) } : result;
+  return (await fetchDailyLogs(mode))[0] ?? null;
 }
