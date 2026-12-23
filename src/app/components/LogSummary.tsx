@@ -3,7 +3,7 @@ import { ChevronDown } from 'lucide-react';
 import type { DailyLog } from '../sheets';
 
 type Props = {
-  /** One log, or two to compare side by side. */
+  /** One log with an empty title, or two titled logs to compare side by side. */
   logs: { title: string; log: DailyLog }[];
 };
 
@@ -32,7 +32,7 @@ export function LogSummary({ logs }: Props) {
       <div className="flex gap-3">
         {logs.map(({ title, log }) => (
           <div key={title} className="flex-1 rounded-2xl bg-stone-50 px-4 py-4">
-            <p className="text-sm text-stone-500">{title}</p>
+            <p className="text-sm text-stone-500">{title}營業額</p>
             <p className="mt-1 text-4xl font-semibold tracking-tight text-stone-900">{money(log.revenue)}</p>
           </div>
         ))}
