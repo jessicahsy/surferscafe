@@ -11,7 +11,7 @@ export function TestModeDialog({ onConfirm, onCancel }: DialogProps) {
     <Dialog.Root open onOpenChange={open => !open && onCancel()}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/45" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[92vw] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-[28px] bg-white p-6 shadow-2xl">
+        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[92vh] w-[92vw] overflow-y-auto max-w-md -translate-x-1/2 -translate-y-1/2 rounded-[28px] bg-white p-6 shadow-2xl">
           <Dialog.Title className="text-2xl font-semibold tracking-tight text-stone-900">
             進入測試模式？
           </Dialog.Title>

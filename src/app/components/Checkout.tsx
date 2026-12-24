@@ -51,12 +51,12 @@ export function Checkout({ cart, updateQuantity, onConfirm, onCancel }: Props) {
         return [{ method: '現金', amount: total }];
       }
 
+      // Only cash can differ from the total, when the customer hands over more.
       if (
         prev.length === 1 &&
-        prev[0].method === '現金' &&
-        prev[0].amount === previousTotalRef.current
+        (prev[0].method !== '現金' || prev[0].amount === previousTotalRef.current)
       ) {
-        return [{ method: '現金', amount: total }];
+        return [{ method: prev[0].method, amount: total }];
       }
 
       return prev;
@@ -221,7 +221,7 @@ export function Checkout({ cart, updateQuantity, onConfirm, onCancel }: Props) {
           </button>
         </div>
 
-        <div className="grid h-full grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-5 overflow-x-auto">
+        <div className="grid h-full gap-5 md:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           <section className="flex min-h-0 flex-col rounded-[28px] border border-stone-200 bg-white p-4 shadow-sm md:p-5">
             <h3 className="mb-4 text-lg font-semibold">訂單明細</h3>
 
@@ -234,9 +234,9 @@ export function Checkout({ cart, updateQuantity, onConfirm, onCancel }: Props) {
                 cart.map(item => (
                   <div
                     key={item.id}
-                    className="flex items-center gap-4 rounded-3xl border border-stone-200 bg-[#fcfaf6] p-4"
+                    className="flex flex-wrap items-center justify-end gap-x-4 gap-y-3 rounded-3xl border border-stone-200 bg-[#fcfaf6] p-4 lg:flex-nowrap"
                   >
-                    <div className="flex-1">
+                    <div className="basis-full lg:flex-1">
                       <div className="flex items-start justify-between gap-3">
                         <div>
                           <h4 className="font-semibold text-stone-900">{item.name}</h4>
@@ -297,7 +297,7 @@ export function Checkout({ cart, updateQuantity, onConfirm, onCancel }: Props) {
           </section>
 
           <section className="flex h-fit flex-col rounded-[28px] border border-stone-200 bg-white p-4 shadow-sm md:p-5">
-            <div className="mb-4 flex items-center justify-between">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-lg font-semibold">付款方式</h3>
 
               {splits.length > 0 && (
@@ -361,18 +361,27 @@ export function Checkout({ cart, updateQuantity, onConfirm, onCancel }: Props) {
                       <p className="font-semibold text-stone-900">{splits[0].method}</p>
                     </div>
 
-                    <button
-                      onClick={() => startEditingAmount(0)}
-                      className="rounded-2xl border border-stone-200 bg-white px-4 py-3 text-left transition hover:bg-stone-100"
-                    >
-                      <div className="flex items-center justify-between gap-10">
-                        <span className="text-sm text-stone-500">金額</span>
-                        <span className="text-xs text-stone-500">點擊輸入</span>
+                    {isCashPrimary ? (
+                      <button
+                        onClick={() => startEditingAmount(0)}
+                        className="rounded-2xl border border-stone-200 bg-white px-4 py-3 text-left transition hover:bg-stone-100"
+                      >
+                        <div className="flex items-center justify-between gap-4 sm:gap-10">
+                          <span className="text-sm text-stone-500">金額</span>
+                          <span className="text-xs text-stone-500">點擊輸入</span>
+                        </div>
+                        <p className="mt-1 text-2xl font-semibold tracking-tight text-stone-900">
+                          ${splits[0].amount || 0}
+                        </p>
+                      </button>
+                    ) : (
+                      <div className="text-right">
+                        <p className="text-sm text-stone-500">金額</p>
+                        <p className="mt-1 text-2xl font-semibold tracking-tight text-stone-900">
+                          ${splits[0].amount || 0}
+                        </p>
                       </div>
-                      <p className="mt-1 text-2xl font-semibold tracking-tight text-stone-900">
-                        ${splits[0].amount || 0}
-                      </p>
-                    </button>
+                    )}
                   </div>
 
                   {isCashPrimary && cashTendered > total && (
@@ -490,7 +499,7 @@ export function Checkout({ cart, updateQuantity, onConfirm, onCancel }: Props) {
       >
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm" />
-          <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[92vw] max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-[28px] border border-stone-200 bg-white p-5 shadow-2xl">
+          <Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[92vh] w-[92vw] overflow-y-auto max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-[28px] border border-stone-200 bg-white p-5 shadow-2xl">
             <div className="mb-4 flex items-start justify-between gap-4">
               <div>
                 <Dialog.Title className="text-lg font-semibold text-stone-900">
@@ -537,7 +546,7 @@ export function Checkout({ cart, updateQuantity, onConfirm, onCancel }: Props) {
 
             <button
               onClick={confirmAmount}
-              className="mt-4 w-full rounded-2xl bg-stone-900 py-3.5 text-base font-semibold text-white transition hover:bg-stone-800"
+              className="sticky bottom-0 mt-4 w-full rounded-2xl bg-stone-900 py-3.5 text-base font-semibold text-white transition hover:bg-stone-800"
             >
               確認
             </button>
@@ -548,7 +557,7 @@ export function Checkout({ cart, updateQuantity, onConfirm, onCancel }: Props) {
       <Dialog.Root open={isMethodPickerOpen} onOpenChange={setIsMethodPickerOpen}>
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm" />
-          <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[92vw] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-[28px] border border-stone-200 bg-white p-5 shadow-2xl">
+          <Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[92vh] w-[92vw] overflow-y-auto max-w-md -translate-x-1/2 -translate-y-1/2 rounded-[28px] border border-stone-200 bg-white p-5 shadow-2xl">
             <div className="mb-4 flex items-start justify-between gap-4">
               <div>
                 <Dialog.Title className="text-lg font-semibold text-stone-900">

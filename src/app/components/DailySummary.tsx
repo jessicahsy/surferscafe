@@ -26,18 +26,18 @@ function StatCard({
 }) {
   return (
     <div
-      className={`rounded-[28px] border border-stone-200 bg-white p-5 shadow-sm ${
+      className={`flex h-full flex-col rounded-[28px] border border-stone-200 bg-white p-4 shadow-sm sm:p-5 ${
         big ? 'md:p-6' : ''
       }`}
     >
-      <div className="mb-4 flex items-center justify-between">
+      <div className="mb-4 flex items-start justify-between gap-2">
         <div>
           <p className="text-sm font-medium text-stone-500">{title}</p>
           {subtext && <p className="mt-1 text-xs text-stone-400">{subtext}</p>}
         </div>
-        <div className={`rounded-2xl p-3 ${accent}`}>{icon}</div>
+        <div className={`shrink-0 rounded-2xl p-2 sm:p-3 ${accent}`}>{icon}</div>
       </div>
-      <p className={`font-semibold tracking-tight text-stone-900 ${big ? 'text-4xl' : 'text-3xl'}`}>
+      <p className={`mt-auto font-semibold tracking-tight text-stone-900 ${big ? 'text-4xl' : 'text-2xl sm:text-3xl'}`}>
         {value}
       </p>
     </div>
@@ -76,8 +76,8 @@ export function DailySummary({ orders, onSettleToday }: Props) {
           </button>
         </div>
 
-        <div className="mb-8 grid grid-cols-3 items-stretch gap-4">
-          <div className="col-span-2 h-full">
+        <div className="mb-8 grid grid-cols-2 items-stretch gap-4 sm:grid-cols-3">
+          <div className="h-full sm:col-span-2">
             <StatCard
               title="咖啡廳營業額"
               value={`$${summary.total.toLocaleString()}`}
@@ -86,7 +86,7 @@ export function DailySummary({ orders, onSettleToday }: Props) {
             />
           </div>
 
-          <div className="col-span-1 h-full">
+          <div className="h-full">
             <StatCard
               title="今日訂單數"
               value={`${summary.orderCount}`}

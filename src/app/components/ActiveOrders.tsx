@@ -225,7 +225,7 @@ export function ActiveOrders({
               目前沒有進行中的訂單
             </div>
           ) : (
-            <div className="h-[60vh] overflow-x-auto overflow-y-hidden">
+            <div className="h-[60vh] min-h-80 overflow-x-auto overflow-y-hidden">
               <div className="grid h-full grid-flow-col auto-cols-[minmax(16rem,18rem)] gap-3 pb-2 items-stretch">
                 {activeOrders.map((order) => (
                   <div key={order.id} className="h-full">
@@ -255,7 +255,7 @@ export function ActiveOrders({
             <Dialog.Portal>
               <Dialog.Overlay className="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm" />
 
-              <Dialog.Content className="fixed inset-6 z-50 flex flex-col overflow-hidden rounded-[32px] bg-stone-100 p-5 shadow-2xl">
+              <Dialog.Content className="fixed inset-3 z-50 flex flex-col overflow-y-auto sm:inset-6 rounded-[32px] bg-stone-100 p-5 shadow-2xl">
                 <div className="mb-4 flex items-center justify-between">
                   <div>
                     <Dialog.Title className="text-2xl font-semibold tracking-tight text-stone-900">
@@ -269,7 +269,7 @@ export function ActiveOrders({
                   </Dialog.Close>
                 </div>
 
-                <div className="h-[80vh] overflow-x-auto overflow-y-hidden">
+                <div className="min-h-80 flex-1 overflow-x-auto overflow-y-hidden">
                   <div className="grid h-full grid-flow-col auto-cols-[minmax(12rem,16rem)] gap-3 pb-2 items-stretch">
                     {completedOrders.map((order) => (
                       <div key={order.id} className="h-full">
@@ -287,7 +287,7 @@ export function ActiveOrders({
       <Dialog.Root open={editingMemo !== null} onOpenChange={(open) => !open && setEditingMemo(null)}>
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm" />
-          <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[92vw] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-[28px] border border-stone-200 bg-white p-5 shadow-2xl">
+          <Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[92vh] w-[92vw] overflow-y-auto max-w-md -translate-x-1/2 -translate-y-1/2 rounded-[28px] border border-stone-200 bg-white p-5 shadow-2xl">
             <div className="mb-4 flex items-start justify-between gap-4">
               <div>
                 <Dialog.Title className="text-lg font-semibold text-stone-900">填寫備註</Dialog.Title>
@@ -330,7 +330,7 @@ export function ActiveOrders({
       <Dialog.Root open={Boolean(orderToDelete)} onOpenChange={(open) => !open && setOrderToDelete(null)}>
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm" />
-          <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[92vw] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-[28px] border border-stone-200 bg-white p-5 shadow-2xl">
+          <Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[92vh] w-[92vw] overflow-y-auto max-w-md -translate-x-1/2 -translate-y-1/2 rounded-[28px] border border-stone-200 bg-white p-5 shadow-2xl">
             <div className="mb-4 flex items-start justify-between gap-4">
               <div>
                 <Dialog.Title className="text-lg font-semibold text-stone-900">取消訂單</Dialog.Title>

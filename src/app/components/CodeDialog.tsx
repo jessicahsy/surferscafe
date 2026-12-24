@@ -60,7 +60,7 @@ export function CodeDialog({ mode, onUnlock, onCancel }: Props) {
         {/* Near the top, so the keyboard does not cover it. */}
         <Dialog.Content
           aria-describedby={undefined}
-          className="fixed left-1/2 top-[12vh] z-50 w-[92vw] max-w-md -translate-x-1/2 rounded-[28px] bg-white p-6 shadow-2xl"
+          className="fixed left-1/2 top-[12vh] z-50 max-h-[84vh] w-[92vw] overflow-y-auto max-w-md -translate-x-1/2 rounded-[28px] bg-white p-6 shadow-2xl"
         >
           <Dialog.Title className="text-2xl font-semibold tracking-tight text-stone-900">
             請輸入安全碼
