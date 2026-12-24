@@ -10,6 +10,7 @@ SurfersCafe is a point-of-sale style ordering interface for a café menu. It sup
 - Multiple payment methods including `現金`, `LINE Pay`, `街口支付`, `刷卡`, and deferred pay (`待付款`)
 - Pending orders displayed as `待付款` until payment is completed
 - Active order management and memo editing
+- Expense form (`支出`), with the expenses logged that day listed below it. A day without any shows no list
 - Daily summary and settlement view. Every paid order counts; merchandise (`商品`) is in neither revenue nor payments
 - Opening page with the latest daily log and a warning for days that were never closed
 - Guide for new helpers (`小幫手上手指南`), opened from the opening page. Update `Guide.tsx` when a button it names changes

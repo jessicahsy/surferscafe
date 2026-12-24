@@ -25,7 +25,7 @@ import {
 } from './orderMath';
 import { orderKey, readUnconfirmedClosing, saveClosing } from './closing';
 import { TabPill, enterClass } from './transitions';
-import { logExpense, logOrder, type CloseMode, type MessageDraft } from './sheets';
+import { fetchExpenses, logExpense, logOrder, type CloseMode, type Expense, type MessageDraft } from './sheets';
 
 const STORAGE_KEYS = {
   live: {
@@ -244,6 +244,26 @@ function Pos({ mode, hidden = false, onModeChange }: PosProps) {
         ? prev.map(item => (item.item_id === saved.item_id ? saved : item))
         : [...prev, saved]
     );
+  };
+
+  // Kept here so that a saved expense is already listed when 支出 is opened again.
+  const [expenses, setExpenses] = useState<Pick<Expense, 'date' | 'item' | 'amount'>[]>([]);
+  // Counts loads and saves, so that a slow load never hides an expense saved after it began.
+  const expensesVersion = useRef(0);
+
+  const loadExpenses = useCallback(async () => {
+    const version = ++expensesVersion.current;
+    const rows = await fetchExpenses(mode);
+    if (version === expensesVersion.current) setExpenses(rows);
+  }, [mode]);
+
+  const saveExpense = async (item: string, amount: number) => {
+    const date = formatLocalDateKey(new Date());
+    await logExpense(mode, date, item, amount);
+    expensesVersion.current += 1;
+    setExpenses(prev => [...prev, { date, item, amount }]);
+    toast.success('支出已記錄');
+    setCurrentView('menu');
   };
 
   const menuItems = useMemo<MenuItem[]>(
@@ -592,11 +612,9 @@ function Pos({ mode, hidden = false, onModeChange }: PosProps) {
 
         {currentView === 'expense' && (
           <ExpenseEntry
-            onSubmit={async (item, amount) => {
-              await logExpense(mode, formatLocalDateKey(new Date()), item, amount);
-              toast.success('支出已記錄');
-              setCurrentView('menu');
-            }}
+            todayExpenses={expenses.filter(expense => expense.date === today)}
+            onLoad={loadExpenses}
+            onSubmit={saveExpense}
             onCancel={() => setCurrentView('menu')}
           />
         )}
