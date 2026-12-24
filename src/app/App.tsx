@@ -507,7 +507,8 @@ function Pos({ mode, hidden = false, onModeChange }: PosProps) {
               <TabPill active={currentView} className="rounded-2xl shadow" />
             </nav>
 
-            <div className="ml-auto">
+            {/* 菜單 has its own 結帳 at the bottom of a narrow screen. */}
+            <div className={`ml-auto ${currentView === 'menu' ? 'max-[680px]:hidden' : ''}`}>
               {cartCount > 0 &&
                 currentView !== 'home' &&
                 currentView !== 'orders' &&

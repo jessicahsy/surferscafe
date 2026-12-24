@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import * as Tabs from '@radix-ui/react-tabs';
 import { isMerchOnly } from '../orderMath';
 import { Coffee, Sandwich, ShoppingBag, Minus, Plus, ImageIcon, CreditCard, ChevronDown } from 'lucide-react';
@@ -45,6 +46,12 @@ export function Menu({
   const getItemQuantity = (itemId: string) => 
     cart.filter(i => (i.menuItemId ?? i.id) === itemId).reduce((sum, i) => sum + i.quantity, 0);
 
+  /** Takes back the last tap on an item. Each 其他 has its own line, so the newest one goes. */
+  const removeOne = (item: MenuItem) => {
+    const line = cart.filter(i => (i.menuItemId ?? i.id) === item.id).pop();
+    if (line) updateQuantity(line.id, line.quantity - 1);
+  };
+
   const renderCard = (item: MenuItem) => {
     const quantity = getItemQuantity(item.id);
 
@@ -60,13 +67,14 @@ export function Menu({
             selectItem(item);
           }
         }}
-        className={`group relative flex cursor-pointer flex-col overflow-hidden rounded-3xl border bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${
+        className={`group relative flex cursor-pointer flex-col overflow-hidden rounded-3xl max-[680px]:min-h-14 max-[680px]:flex-row max-[680px]:items-center max-[680px]:rounded-2xl border bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${
           quantity > 0
             ? 'border-[#d79a4a] bg-[#fff4e6] ring-2 ring-[#d79a4a]/20 shadow-md'
             : 'border-stone-200'
         }`}
       >
-        <div className="relative aspect-square w-full overflow-hidden bg-stone-100">
+        {/* A narrow screen lists names and prices, to fit more items. */}
+        <div className="relative aspect-square w-full overflow-hidden bg-stone-100 max-[680px]:hidden">
           {item.imageUrl ? (
             <img src={item.imageUrl} alt={item.name} className="h-full w-full object-cover" />
           ) : (
@@ -77,18 +85,35 @@ export function Menu({
         </div>
 
         <div className="flex flex-1 flex-col p-3 lg:p-4">
-          <div className="flex flex-wrap items-start min-[560px]:mb-2 justify-between gap-x-2 gap-y-1 lg:flex-nowrap">
+          <div className="flex flex-wrap items-center justify-between min-[680px]:mb-2 min-[680px]:items-start gap-x-2 gap-y-1 lg:flex-nowrap">
             <div>
               <h3 className="text-[15px] font-semibold leading-tight text-stone-900">{item.name}</h3>
             </div>
-            {/* The narrowest screens only have room for the name. 目前訂單 still shows the price. */}
-            <span className="shrink-0 text-base font-semibold text-stone-900 max-[560px]:hidden">
+            <span className="shrink-0 text-base font-semibold text-stone-900">
               {isOther(item) ? '自訂' : `$${item.price}`}
             </span>
           </div>
 
           <div className="mt-auto">{null}</div>
         </div>
+
+        {quantity > 0 && (
+          <div className="flex shrink-0 items-center gap-1 pr-2 min-[680px]:hidden">
+            <span className="min-w-8 text-center font-semibold text-stone-900">×{quantity}</span>
+            <button
+              type="button"
+              aria-label={`減少 ${item.name}`}
+              onClick={e => {
+                e.stopPropagation();
+                removeOne(item);
+              }}
+              onKeyDown={e => e.stopPropagation()}
+              className="flex h-10 w-10 items-center justify-center rounded-2xl border border-stone-200 bg-white text-stone-700 transition hover:bg-stone-100"
+            >
+              <Minus className="h-4 w-4" />
+            </button>
+          </div>
+        )}
       </div>
     );
   };
@@ -118,7 +143,7 @@ export function Menu({
   const categories: MenuCategory[] = ['飲品', '食品', '商品'];
 
   return (
-    <div className="px-4 py-5 md:px-6 lg:px-8">
+    <div className="px-4 py-5 max-[680px]:pb-32 md:px-6 lg:px-8">
       <Tabs.Root value={activeTab} onValueChange={(v) => setActiveTab(v as MenuCategory)}>
         <Tabs.List className="relative isolate mb-4 flex rounded-2xl bg-white p-1 shadow-sm ring-1 ring-stone-200">
           {categories.map(tab => (
@@ -139,30 +164,32 @@ export function Menu({
           <TabPill active={activeTab} className="rounded-2xl shadow" />
         </Tabs.List>
 
-        <div className="grid gap-5 min-[500px]:max-lg:grid-cols-[minmax(0,1fr)_clamp(11rem,30%,18rem)] min-[500px]:max-lg:items-start min-[500px]:max-lg:gap-3 lg:grid-cols-[minmax(0,1fr)_360px]">
-          <section className="rounded-[28px] border border-stone-200 bg-[#fffaf3] p-4 shadow-sm min-[500px]:max-lg:p-3 lg:p-5">
+        <div className="grid gap-3 min-[680px]:grid-cols-[minmax(0,1fr)_clamp(11rem,30%,18rem)] min-[680px]:items-start lg:items-stretch lg:gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
+          <section className="rounded-[28px] border border-stone-200 bg-[#fffaf3] p-3 shadow-sm lg:p-5">
             <Tabs.Content key={activeTab} value={activeTab} className={`space-y-4 outline-none ${enterClass}`}>
-              <div className="grid grid-cols-2 gap-3 min-[680px]:grid-cols-3">
+              <div className="grid gap-2 min-[680px]:grid-cols-3 min-[680px]:gap-3">
                 {filteredItems.map(renderCard)}
               </div>
             </Tabs.Content>
           </section>
 
-          <aside className="rounded-[28px] border border-stone-200 bg-white p-4 shadow-sm min-[500px]:max-lg:max-h-[calc(100vh-6.5rem-var(--test-banner-height,0px))] min-[500px]:max-lg:overflow-auto min-[500px]:max-lg:p-3 min-[500px]:sticky min-[500px]:top-[calc(5.5rem+var(--test-banner-height,0px))] lg:top-[calc(6rem+var(--test-banner-height,0px))] lg:p-5 lg:h-[calc(100vh-7rem-var(--test-banner-height,0px))] lg:overflow-auto">
-            <div className="mb-4 flex items-center justify-between">
+          <aside className="sticky top-[calc(5.5rem+var(--test-banner-height,0px))] flex max-h-[calc(100dvh-10.5rem-var(--test-banner-height,0px))] flex-col overflow-auto rounded-[28px] border border-stone-200 bg-white p-3 shadow-sm max-[680px]:hidden lg:top-[calc(6rem+var(--test-banner-height,0px))] lg:h-[calc(100dvh-10.5rem-var(--test-banner-height,0px))] lg:p-5">
+            {/* A phone on its side is too short for the title. */}
+            <div className="mb-2 flex shrink-0 items-center justify-between lg:mb-4 [@media(max-height:480px)]:hidden">
               <h2 className="text-lg font-semibold">目前訂單</h2>
             </div>
 
-            <div className="space-y-3">
+            {/* The lines scroll on their own, so the total and 結帳 stay in view. */}
+            <div className="min-h-10 space-y-2 overflow-y-auto lg:space-y-3">
               {cart.length === 0 ? (
-                <div className="rounded-3xl border border-dashed border-stone-200 bg-stone-50 px-4 py-10 text-center text-sm text-stone-500">
+                <div className="rounded-3xl border border-dashed border-stone-200 bg-stone-50 px-3 py-6 text-center lg:px-4 lg:py-10 text-sm text-stone-500">
                   目前沒有加入任何項目
                 </div>
               ) : (
                 cart.map(item => (
                   <div key={item.id}>
-                    {/* Between a phone and a full-width iPad the panel is too narrow for − and + on every line. */}
-                    <div className="hidden rounded-2xl border border-stone-200 bg-[#fcfaf6] text-[clamp(0.8125rem,1.9vw,1rem)] min-[500px]:max-lg:block">
+                    {/* Below a full-width iPad the panel is too narrow for − and + on every line. */}
+                    <div className="rounded-2xl border border-stone-200 bg-[#fcfaf6] text-[clamp(0.8125rem,1.9vw,1rem)] lg:hidden">
                       <button
                         type="button"
                         aria-expanded={openLine === item.id}
@@ -207,7 +234,7 @@ export function Menu({
                       )}
                     </div>
 
-                    <div className="rounded-3xl border border-stone-200 bg-[#fcfaf6] p-4 min-[500px]:max-lg:hidden">
+                    <div className="rounded-3xl border border-stone-200 bg-[#fcfaf6] p-4 max-lg:hidden">
                       <div className="flex flex-wrap items-start justify-between gap-3 lg:flex-nowrap">
                         <div>
                           <h3 className="font-semibold text-stone-900">{item.name}</h3>
@@ -250,19 +277,19 @@ export function Menu({
               )}
             </div>
 
-            <div className="mt-4 rounded-3xl border border-stone-200 bg-stone-50 p-4 min-[500px]:max-lg:p-3">
+            <div className="mt-2 shrink-0 rounded-3xl border border-stone-200 bg-stone-50 p-3 lg:mt-4 lg:p-4">
               <div className="flex items-center justify-between text-sm text-stone-600">
                 <span>訂單金額</span>
                 <span>{cartCount} 項</span>
               </div>
               <div className="mt-2 flex flex-wrap items-end justify-between">
                 <span className="text-sm text-stone-500">合計</span>
-                <span className="ml-auto text-3xl font-semibold text-stone-900 min-[500px]:max-lg:text-2xl">${cartTotal}</span>
+                <span className="ml-auto text-2xl font-semibold text-stone-900 lg:text-3xl">${cartTotal}</span>
               </div>
             </div>
 
             {isMerchOnly(cart) && (
-              <p role="alert" className="mt-4 rounded-2xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
+              <p role="alert" className="mt-2 shrink-0 rounded-2xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
                 不能只點商品，請至少加入一項飲品或食品
               </p>
             )}
@@ -271,7 +298,7 @@ export function Menu({
               type="button"
               onClick={onCheckout}
               disabled={cart.length === 0 || isMerchOnly(cart)}
-              className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-stone-900 px-4 py-4 text-base font-semibold text-white shadow-lg transition hover:bg-stone-800 disabled:cursor-not-allowed disabled:bg-stone-300"
+              className="mt-2 flex w-full shrink-0 items-center justify-center gap-2 rounded-2xl bg-stone-900 px-4 py-3 lg:mt-4 lg:py-4 text-base font-semibold text-white shadow-lg transition hover:bg-stone-800 disabled:cursor-not-allowed disabled:bg-stone-300"
             >
               <CreditCard className="h-5 w-5" />
               結帳
@@ -279,6 +306,33 @@ export function Menu({
           </aside>
         </div>
       </Tabs.Root>
+
+      {/* Takes the place of 目前訂單 on a narrow screen. Outside the page, which moves while it opens. */}
+      {createPortal(
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-stone-200 bg-white px-4 py-3 text-stone-900 min-[680px]:hidden">
+          {isMerchOnly(cart) && (
+            <p role="alert" className="mb-2 text-sm font-medium text-rose-700">
+              不能只點商品，請至少加入一項飲品或食品
+            </p>
+          )}
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <p className="text-sm text-stone-500">合計 · {cartCount} 項</p>
+              <p className="text-2xl font-semibold leading-tight">${cartTotal}</p>
+            </div>
+            <button
+              type="button"
+              onClick={onCheckout}
+              disabled={cart.length === 0 || isMerchOnly(cart)}
+              className="flex max-w-60 flex-1 items-center justify-center gap-2 rounded-2xl bg-stone-900 px-4 py-3.5 text-base font-semibold text-white transition hover:bg-stone-800 disabled:cursor-not-allowed disabled:bg-stone-300"
+            >
+              <CreditCard className="h-5 w-5" />
+              結帳
+            </button>
+          </div>
+        </div>,
+        document.body
+      )}
 
       {otherItem && (
         <OtherItemDialog
