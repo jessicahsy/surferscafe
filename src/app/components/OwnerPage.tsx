@@ -316,21 +316,21 @@ function Overview({ history: { months, days }, measure, onMeasureChange }: Overv
           </ArrowButton>
         </div>
 
-        <div className="mt-4 grid grid-cols-3 gap-2 md:gap-3">
+        <div className="mt-4 grid gap-2 min-[480px]:grid-cols-3 md:gap-3">
           {measures.map(option => (
             <button
               key={option.name}
               type="button"
               aria-pressed={option === measure}
               onClick={() => onMeasureChange(option)}
-              className={`min-w-0 rounded-2xl border-2 p-2.5 text-left transition md:p-4 ${
+              className={`flex min-w-0 flex-wrap items-baseline justify-between rounded-2xl border-2 p-2.5 text-left transition min-[480px]:block md:p-4 ${
                 option === measure
                   ? 'border-stone-900 bg-white'
                   : 'border-transparent bg-stone-50 hover:bg-stone-100'
               }`}
             >
               <span className="block text-sm font-medium text-stone-500">{option.name}</span>
-              <span className="mt-1 block text-lg font-semibold tracking-tight text-stone-900 md:text-3xl">
+              <span className="block text-lg font-semibold tracking-tight text-stone-900 min-[480px]:mt-1 md:text-3xl">
                 {money(total(option, year))}
               </span>
               {hasLastYear && comparedMonths > 0 && (
@@ -417,7 +417,7 @@ function Change({ label, current, previous, moreIsBetter }: ChangeProps) {
     : 'text-rose-700';
 
   return (
-    <span className="mt-1 block text-xs text-stone-500 md:text-sm">
+    <span className="mt-1 flex w-full justify-between text-xs text-stone-500 min-[480px]:block md:text-sm">
       <span className={`block font-semibold tabular-nums ${color}`}>
         {percent > 0 ? '▲' : percent < 0 ? '▼' : ''} {Math.abs(percent)}%
       </span>

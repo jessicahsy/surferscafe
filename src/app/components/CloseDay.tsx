@@ -145,7 +145,7 @@ export function CloseDay({ date, orders, onClose, onDismiss }: Props) {
                                 [order.id]: e.target.value as PaidMethod | typeof KEEP,
                               }))
                             }
-                            className="rounded-xl border border-stone-200 bg-white px-3 py-2"
+                            className="min-w-0 rounded-xl border border-stone-200 bg-white px-3 py-2"
                           >
                             <option value="" disabled>請選擇</option>
                             {PAID_METHODS.map(method => (

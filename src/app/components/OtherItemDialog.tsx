@@ -17,7 +17,7 @@ export function OtherItemDialog({ onAdd, onCancel }: Props) {
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/45" />
         <Dialog.Content
           aria-describedby={undefined}
-          className="fixed left-1/2 top-1/2 z-50 w-[92vw] max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-[28px] bg-white p-5 shadow-2xl"
+          className="fixed left-1/2 top-1/2 z-50 max-h-[92vh] w-[92vw] overflow-y-auto max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-[28px] bg-white p-5 shadow-2xl"
         >
           <Dialog.Title className="text-lg font-semibold text-stone-900">其他項目</Dialog.Title>
           <form

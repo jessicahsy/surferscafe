@@ -73,8 +73,8 @@ export function Menu({
           )}
         </div>
 
-        <div className="flex flex-1 flex-col p-4">
-          <div className="mb-2 flex items-start justify-between gap-2">
+        <div className="flex flex-1 flex-col p-3 lg:p-4">
+          <div className="mb-2 flex flex-wrap items-start justify-between gap-x-2 gap-y-1 lg:flex-nowrap">
             <div>
               <h3 className="text-[15px] font-semibold leading-tight text-stone-900">{item.name}</h3>
             </div>
@@ -135,10 +135,10 @@ export function Menu({
           <TabPill active={activeTab} className="rounded-2xl shadow" />
         </Tabs.List>
 
-        <div className="grid grid-cols-[minmax(0,1fr)_360px] gap-5">
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
           <section className="rounded-[28px] border border-stone-200 bg-[#fffaf3] p-4 shadow-sm md:p-5">
             <Tabs.Content key={activeTab} value={activeTab} className={`space-y-4 outline-none ${enterClass}`}>
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 gap-3 min-[480px]:grid-cols-3 md:grid-cols-4 lg:grid-cols-3">
                 {filteredItems.map(renderCard)}
               </div>
             </Tabs.Content>
@@ -157,14 +157,14 @@ export function Menu({
               ) : (
                 cart.map(item => (
                   <div key={item.id} className="rounded-3xl border border-stone-200 bg-[#fcfaf6] p-4">
-                    <div className="flex items-start justify-between gap-3">
+                    <div className="flex flex-wrap items-start justify-between gap-3 lg:flex-nowrap">
                       <div>
                         <h3 className="font-semibold text-stone-900">{item.name}</h3>
                         {item.memo && <p className="text-sm text-stone-700">{item.memo}</p>}
                         <p className="text-sm text-stone-500">${item.price}</p>
                       </div>
 
-                      <div className="flex items-center gap-2">
+                      <div className="ml-auto flex items-center gap-2">
                         <div className="flex items-center gap-2">
                           <button
                             type="button"

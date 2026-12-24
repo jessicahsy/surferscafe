@@ -477,25 +477,26 @@ function Pos({ mode, hidden = false, onModeChange }: PosProps) {
 
       {currentView !== 'checkout' && (
         <header className="sticky top-[var(--test-banner-height,0px)] z-50 border-b border-stone-200 bg-[#f6f1e8]/95 backdrop-blur">
-          <div className="mx-auto flex max-w-[1600px] items-center gap-3 px-4 py-3 md:px-6">
-            <nav className="relative isolate flex items-center gap-3">
+          <div className="mx-auto flex max-w-[1600px] items-center gap-2 px-4 py-3 md:gap-3 md:px-6">
+            <nav className="relative isolate flex min-w-0 flex-1 items-center gap-1 md:flex-none md:gap-2 lg:gap-3">
               {tabs.map(({ view, label, Icon, badge }) => (
                 <button
                   key={view}
                   data-tab={view}
                   aria-current={currentView === view ? 'page' : undefined}
                   onClick={() => setCurrentView(view)}
-                  className={`rounded-2xl bg-white px-4 py-3 text-sm font-semibold transition ${
+                  className={`flex-1 whitespace-nowrap rounded-2xl bg-white py-3 text-sm font-semibold transition md:flex-none md:px-3 lg:px-4 ${
                     currentView === view ? 'text-white' : 'text-stone-700 hover:bg-stone-100'
                   }`}
                 >
-                  <span className="relative z-10 flex items-center gap-2">
-                    <Icon className="h-4 w-4" />
-                    {label}
+                  <span className="relative z-10 mx-auto flex w-fit items-center gap-2">
+                    <Icon className="h-5 w-5 md:h-4 md:w-4" />
+                    {/* On a narrow screen only the icon shows, but screen readers still read the name. */}
+                    <span className="sr-only md:not-sr-only">{label}</span>
 
                     {badge && (
                       <span
-                        className={`ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-bold text-white ${badge.color}`}
+                        className={`absolute -right-3.5 -top-2.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-bold text-white md:static md:ml-1 ${badge.color}`}
                       >
                         {badge.text}
                       </span>
@@ -514,9 +515,13 @@ function Pos({ mode, hidden = false, onModeChange }: PosProps) {
                   <button
                     onClick={() => setCurrentView('checkout')}
                     disabled={isMerchOnly(cart)}
-                    className="rounded-2xl bg-stone-900 px-5 py-3 text-sm font-semibold text-white shadow transition hover:bg-stone-800 disabled:cursor-not-allowed disabled:bg-stone-300"
+                    className="flex flex-col items-center whitespace-nowrap rounded-2xl bg-stone-900 px-3 py-1.5 text-xs font-semibold text-white shadow transition hover:bg-stone-800 disabled:cursor-not-allowed disabled:bg-stone-300 md:block md:px-5 md:py-3 md:text-sm"
                   >
-                    前往結帳 · ${cartTotal}
+                    <span>
+                      <span className="hidden md:inline">前往</span>結帳
+                    </span>
+                    <span className="hidden md:inline"> · </span>
+                    <span>${cartTotal}</span>
                   </button>
                 )}
             </div>
