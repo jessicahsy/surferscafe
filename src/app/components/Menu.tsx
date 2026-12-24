@@ -77,11 +77,12 @@ export function Menu({
         </div>
 
         <div className="flex flex-1 flex-col p-3 lg:p-4">
-          <div className="mb-2 flex flex-wrap items-start justify-between gap-x-2 gap-y-1 lg:flex-nowrap">
+          <div className="flex flex-wrap items-start min-[560px]:mb-2 justify-between gap-x-2 gap-y-1 lg:flex-nowrap">
             <div>
               <h3 className="text-[15px] font-semibold leading-tight text-stone-900">{item.name}</h3>
             </div>
-            <span className="shrink-0 text-base font-semibold text-stone-900">
+            {/* The narrowest screens only have room for the name. 目前訂單 still shows the price. */}
+            <span className="shrink-0 text-base font-semibold text-stone-900 max-[560px]:hidden">
               {isOther(item) ? '自訂' : `$${item.price}`}
             </span>
           </div>
@@ -95,11 +96,11 @@ export function Menu({
   const categoryIcon = (category: MenuCategory) => {
     switch (category) {
       case '飲品':
-        return <Coffee className="h-4 w-4" />;
+        return <Coffee className="h-4 w-4 max-[560px]:h-5 max-[560px]:w-5" />;
       case '食品':
-        return <Sandwich className="h-4 w-4" />;
+        return <Sandwich className="h-4 w-4 max-[560px]:h-5 max-[560px]:w-5" />;
       case '商品':
-        return <ShoppingBag className="h-4 w-4" />;
+        return <ShoppingBag className="h-4 w-4 max-[560px]:h-5 max-[560px]:w-5" />;
     }
   };
 
@@ -131,7 +132,7 @@ export function Menu({
             >
               <span className="relative z-10 flex items-center justify-center gap-2">
                 {categoryIcon(tab)}
-                {categoryLabel(tab)}
+                <span className="max-[560px]:sr-only">{categoryLabel(tab)}</span>
               </span>
             </Tabs.Trigger>
           ))}
