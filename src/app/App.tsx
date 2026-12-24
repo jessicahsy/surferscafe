@@ -246,7 +246,7 @@ function Pos({ mode, hidden = false, onModeChange }: PosProps) {
     );
   };
 
-  // Kept here so that a saved expense is already listed when 支出 is opened again.
+  // Kept here so that the list shows at once when 支出 is opened again.
   const [expenses, setExpenses] = useState<Pick<Expense, 'date' | 'item' | 'amount'>[]>([]);
   // Counts loads and saves, so that a slow load never hides an expense saved after it began.
   const expensesVersion = useRef(0);
@@ -263,7 +263,6 @@ function Pos({ mode, hidden = false, onModeChange }: PosProps) {
     expensesVersion.current += 1;
     setExpenses(prev => [...prev, { date, item, amount }]);
     toast.success('支出已記錄');
-    setCurrentView('menu');
   };
 
   const menuItems = useMemo<MenuItem[]>(

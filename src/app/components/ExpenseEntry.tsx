@@ -14,9 +14,10 @@ export function ExpenseEntry({ todayExpenses, onLoad, onSubmit, onCancel }: Prop
   const [amount, setAmount] = useState('');
   const [status, setStatus] = useState<string>('');
   const [submitting, setSubmitting] = useState(false);
-
+  const [saveCount, setSaveCount] = useState(0);
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'failed'>('loading');
 
+  // Loads again after a save, which discards a load still running.
   useEffect(() => {
     let alive = true;
 
@@ -32,7 +33,7 @@ export function ExpenseEntry({ todayExpenses, onLoad, onSubmit, onCancel }: Prop
     return () => {
       alive = false;
     };
-  }, [onLoad]);
+  }, [onLoad, saveCount]);
 
   const parsedAmount = useMemo(() => Number(amount.replace(/[^0-9.]/g, '')), [amount]);
   const isValid = item.trim().length > 0 && parsedAmount > 0;
@@ -46,6 +47,7 @@ export function ExpenseEntry({ todayExpenses, onLoad, onSubmit, onCancel }: Prop
       await onSubmit(item.trim(), parsedAmount);
       setItem('');
       setAmount('');
+      setSaveCount(count => count + 1);
     } catch (error) {
       console.error(error);
       setStatus('儲存失敗，請稍後再試。');
