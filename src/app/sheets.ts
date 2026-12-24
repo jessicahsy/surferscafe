@@ -138,6 +138,12 @@ export async function fetchLatestLog(mode: Mode): Promise<DailyLog | null> {
     .reduce<DailyLog | null>((latest, row) => (!latest || row.date >= latest.date ? row : latest), null);
 }
 
+export async function fetchExpenses(mode: Mode): Promise<Expense[]> {
+  return (await getRows<ExpenseRow>(mode, 'expense'))
+    .map(row => ({ ...row, date: toDateKey(row.date), sheetDate: row.date }))
+    .filter(expense => isDateKey(expense.date));
+}
+
 /** Revenue by day, as yyyy-MM-dd, and revenue and expenses by month, as yyyy-MM. */
 export type SalesHistory = {
   days: Map<string, number>;
@@ -173,9 +179,9 @@ async function fetchMonthlyRows(mode: Mode): Promise<MonthlyRow[]> {
  * is also how that tab works out its recent months.
  */
 export async function fetchHistory(mode: Mode): Promise<SalesHistory> {
-  const [logs, expenseRows, monthlyRows] = await Promise.all([
+  const [logs, expenses, monthlyRows] = await Promise.all([
     getRows<DailyLog>(mode, 'daily_summary'),
-    getRows<ExpenseRow>(mode, 'expense'),
+    fetchExpenses(mode),
     fetchMonthlyRows(mode),
   ]);
 
@@ -195,9 +201,6 @@ export async function fetchHistory(mode: Mode): Promise<SalesHistory> {
     add(date, row.revenue, 0);
   });
 
-  const expenses = expenseRows
-    .map(row => ({ ...row, date: toDateKey(row.date), sheetDate: row.date }))
-    .filter(expense => isDateKey(expense.date));
   expenses.forEach(expense => add(expense.date, 0, expense.amount));
 
   // The tab already lists future months, as zeros.
